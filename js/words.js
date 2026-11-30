@@ -37,8 +37,8 @@ export function getLetterCategory(ch) {
   return 'consonant';
 }
 
-export function isValidWord(word) {
-  return word.length >= 3 && word.length <= 8 && WORD_SET.has(word);
+export function isValidWord(word, minLen = 3) {
+  return word.length >= minLen && word.length <= 8 && WORD_SET.has(word);
 }
 
 // Pioche une lettre française en maintenant ~42 % de voyelles sur le plateau
@@ -50,7 +50,7 @@ export function pickFrenchLetter(grid = null) {
     for (let r = 0; r < grid.length; r++) {
       for (let c = 0; c < grid[r].length; c++) {
         const cell = grid[r][c];
-        if (cell && cell.letter) {
+        if (cell && !cell.stone && cell.letter) {
           total++;
           if (VOWELS.has(cell.letter)) vowels++;
         }
@@ -102,9 +102,10 @@ export function scoreTrace(cells, feverActive = false, combo = 1) {
 // DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (cible l'objectif secondaire si précisé)
 export function findHintWord(grid, options = 4) {
   const opts = typeof options === 'number'
-    ? { preferredMinLen: options, preferIce: false, maxLen: 6 }
+    ? { minLen: 3, preferredMinLen: options, preferIce: false, maxLen: 6 }
     : {
-        preferredMinLen: options.preferredMinLen ?? 4,
+        minLen: options.minLen ?? 3,
+        preferredMinLen: Math.max(options.minLen ?? 3, options.preferredMinLen ?? 4),
         preferIce: Boolean(options.preferIce),
         maxLen: options.maxLen ?? 6
       };
@@ -141,8 +142,9 @@ export function findHintWord(grid, options = 4) {
 
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (!grid[r][c]) continue;
-        if (grid[r][c].frozen) {
+        const cell = grid[r][c];
+        if (!cell || cell.stone) continue;
+        if ((cell.ice || 0) > 0) {
           frozenStarts.push([r, c]);
         } else {
           let near = false;
@@ -150,7 +152,7 @@ export function findHintWord(grid, options = 4) {
             for (let dc = -1; dc <= 1; dc++) {
               const nr = r + dr;
               const nc = c + dc;
-              if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr][nc]?.frozen) {
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size && (grid[nr][nc]?.ice || 0) > 0) {
                 near = true;
                 break;
               }
@@ -168,7 +170,7 @@ export function findHintWord(grid, options = 4) {
   } else {
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (grid[r][c]) starts.push([r, c]);
+        if (grid[r][c] && !grid[r][c].stone) starts.push([r, c]);
       }
     }
     shuffleArr(starts);
@@ -178,10 +180,10 @@ export function findHintWord(grid, options = 4) {
     if (bestGoal || nodes >= MAX_NODES) return;
     nodes++;
 
-    if (word.length >= 3 && WORD_SET.has(word)) {
+    if (word.length >= opts.minLen && WORD_SET.has(word)) {
       const copy = path.map(([pr, pc]) => [pr, pc]);
       if (opts.preferIce) {
-        if (hasFrozen && word.length >= 4) {
+        if (hasFrozen && word.length >= Math.max(opts.minLen, 4)) {
           bestGoal = { word, path: copy, matchesGoal: true, hitsIce: true };
           return;
         }
@@ -208,14 +210,15 @@ export function findHintWord(grid, options = 4) {
       const nr = r + dr;
       const nc = c + dc;
       if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-      if (visited[nr][nc] || !grid[nr][nc]) continue;
+      const nextCell = grid[nr][nc];
+      if (visited[nr][nc] || !nextCell || nextCell.stone) continue;
 
-      const nextWord = word + grid[nr][nc].letter;
+      const nextWord = word + nextCell.letter;
       if (!prefixes.has(nextWord)) continue;
 
       visited[nr][nc] = true;
       path.push([nr, nc]);
-      dfs(nr, nc, nextWord, hasFrozen || Boolean(grid[nr][nc].frozen));
+      dfs(nr, nc, nextWord, hasFrozen || (nextCell.ice || 0) > 0);
       path.pop();
       visited[nr][nc] = false;
       if (bestGoal || nodes >= MAX_NODES) return;
@@ -228,7 +231,7 @@ export function findHintWord(grid, options = 4) {
     if (!prefixes.has(ch)) continue;
     visited[sr][sc] = true;
     path.push([sr, sc]);
-    dfs(sr, sc, ch, Boolean(cell.frozen));
+    dfs(sr, sc, ch, (cell.ice || 0) > 0);
     path.pop();
     visited[sr][sc] = false;
     if (bestGoal || nodes >= MAX_NODES) break;

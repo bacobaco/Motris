@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=33" />
 </head>
 
 <body>
@@ -55,6 +55,7 @@
         <span class="goal-score-text" id="goalScoreText">0 / 2 500</span>
       </div>
 
+      <span class="minlen-chip" id="minLenChip" style="display:none;">4+ LET.</span>
       <span class="sub-goal-chip" id="subGoalChip" style="display:none;">❄️ 0/4</span>
 
       <div class="fever-pill" title="Enchaîne des mots de 4+ lettres pour activer Fièvre ×2 !">
@@ -191,15 +192,19 @@
           <br />• <strong>6 lettres</strong> → crée un <strong>⚡ Éclair</strong> (détruit toute sa ligne)
           <br />• <strong>7+ lettres</strong> → crée une <strong>🌈 Supernova</strong> (ligne + colonne)
         </li>
-        <li><strong>Tuiles spéciales</strong> : brise les cases gelées <strong>❄️</strong> en les incluant dans un mot,
-          vise les cases <strong>×2 / ×3</strong> et remplis la jauge <strong>🔥 Fièvre ×2</strong> !</li>
+        <li><strong>Obstacles & Défis</strong> :
+          <br />• <strong>❄️ / ❄️×2 Glaces</strong> : inclus-les dans un mot pour les fissurer puis les briser !
+          <br />• <strong>🪨 Rochers</strong> : forme un mot juste à côté pour les détruire.
+          <br />• <strong>⏳ Compte à rebours</strong> : utilise cette lettre avant 0, sinon <strong>-2 coups</strong> !
+          <br />• <strong>4+ LET.</strong> : dès le niveau 6, seuls les mots de 4 lettres ou plus comptent.
+        </li>
         <li><strong>Définitions</strong> : clique ou survole n'importe quel mot validé au-dessus du plateau pour voir sa
           définition Wiktionnaire.</li>
       </ul>
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=32"></script>
+  <script type="module" src="js/main.js?v=33"></script>
 </body>
 
 </html>

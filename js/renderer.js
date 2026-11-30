@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=32';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=33';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -76,6 +76,28 @@ export class Renderer {
         decay: 0.022 + Math.random() * 0.02,
         rot: Math.random() * Math.PI,
         vrot: (Math.random() - 0.5) * 0.35
+      });
+    }
+  }
+
+  spawnStoneParticles(gridR, gridC, count = 16) {
+    const cx = (gridC + 0.5) * this.cellSize;
+    const cy = (gridR + 0.5) * this.cellSize;
+
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.5 + Math.random() * 4.4;
+      this.particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.2,
+        size: 4.5 + Math.random() * 5.5,
+        color: i % 2 === 0 ? '#94a3b8' : '#475569',
+        alpha: 1,
+        decay: 0.024 + Math.random() * 0.02,
+        rot: Math.random() * Math.PI,
+        vrot: (Math.random() - 0.5) * 0.3
       });
     }
   }
@@ -230,12 +252,50 @@ export class Renderer {
 
     const rx = x + pad;
     const ry = y + pad;
+
+    // Tuile Pierre 🪨 (obstacle destructible par mot adjacent ou explosion)
+    if (cell.stone) {
+      ctx.shadowColor = '#020617';
+      ctx.shadowBlur = 8;
+      const stoneGrad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
+      stoneGrad.addColorStop(0, '#475569');
+      stoneGrad.addColorStop(1, '#1e293b');
+      this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
+      ctx.fillStyle = stoneGrad;
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#64748b';
+      ctx.stroke();
+
+      // Fissures sombres
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rx + rw * 0.2, ry + rh * 0.25);
+      ctx.lineTo(rx + rw * 0.45, ry + rh * 0.48);
+      ctx.lineTo(rx + rw * 0.35, ry + rh * 0.75);
+      ctx.moveTo(rx + rw * 0.78, ry + rh * 0.2);
+      ctx.lineTo(rx + rw * 0.6, ry + rh * 0.45);
+      ctx.stroke();
+
+      ctx.font = `${Math.floor(rh * 0.52)}px Outfit, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🪨', cx, cy + 1);
+      ctx.restore();
+      return;
+    }
+
+    const iceLevel = cell.ice || 0;
+    const hasTimer = (cell.timer || 0) > 0;
     const cat = getLetterCategory(cell.letter);
     const pal = (fever && cat === 'vowel')
       ? { top: '#fde047', bot: '#f59e0b', border: '#ffffff', text: '#111827', glow: '#fde047' }
       : (PALETTES[cat] || PALETTES.consonant);
 
-    // Aura fluo selon état (sélectionné, mot valide, bonus ou indice)
+    // Aura fluo selon état (sélectionné, mot valide, alerte timer, glace, bonus ou indice)
     if (clearingProgress > 0) {
       ctx.shadowColor = '#ffffff';
       ctx.shadowBlur = 24;
@@ -245,9 +305,12 @@ export class Renderer {
     } else if (hinted) {
       ctx.shadowColor = '#ffea00';
       ctx.shadowBlur = 16 + Math.sin(now * 0.01) * 6;
-    } else if (cell.frozen) {
-      ctx.shadowColor = '#e0f2fe';
-      ctx.shadowBlur = 14;
+    } else if (hasTimer) {
+      ctx.shadowColor = '#ff2a55';
+      ctx.shadowBlur = cell.timer <= 2 ? 18 + Math.sin(now * 0.018) * 6 : 14;
+    } else if (iceLevel > 0) {
+      ctx.shadowColor = iceLevel >= 2 ? '#38bdf8' : '#e0f2fe';
+      ctx.shadowBlur = 15;
     } else if (cell.power) {
       ctx.shadowColor = cell.power === 'bomb' ? '#ff2a55' : cell.power === 'lightning' ? '#00f5ff' : '#ff2aff';
       ctx.shadowBlur = 16;
@@ -257,7 +320,11 @@ export class Renderer {
     }
 
     const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
-    if (cell.frozen) {
+    if (iceLevel >= 2) {
+      grad.addColorStop(0, '#e0f2fe');
+      grad.addColorStop(0.5, '#7dd3fc');
+      grad.addColorStop(1, '#38bdf8');
+    } else if (iceLevel === 1) {
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.55, '#e0f2fe');
       grad.addColorStop(1, '#cbd5e1');
@@ -273,35 +340,36 @@ export class Renderer {
     // Reflet glossy supérieur
     ctx.shadowBlur = 0;
     this.drawRoundedRect(ctx, rx + 2, ry + 2, rw - 4, rh * 0.36, Math.max(4, radius - 2));
-    ctx.fillStyle = cell.frozen ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.32)';
+    ctx.fillStyle = iceLevel > 0 ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.32)';
     ctx.fill();
 
-    // Bordure néon (ou cadre givré blanc épais)
+    // Bordure néon (ou cadre givré épais / alerte rouge timer)
     this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : (cell.frozen ? 3.2 : 1.6));
+    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : (hasTimer ? 3 : (iceLevel >= 2 ? 3.8 : iceLevel === 1 ? 3.2 : 1.6)));
     ctx.strokeStyle = clearingProgress > 0
       ? '#ffffff'
       : selected
         ? (wordValid ? '#00ff88' : '#ffffff')
         : hinted
           ? '#ffea00'
-          : cell.frozen
-            ? '#ffffff'
-            : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
+          : hasTimer
+            ? '#ff2a55'
+            : iceLevel > 0
+              ? '#ffffff'
+              : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
     ctx.stroke();
 
-    // Facettes cristallines si la tuile est gelée ❄️
-    if (cell.frozen) {
+    // Facettes cristallines si la tuile est gelée (simple ou double)
+    if (iceLevel > 0) {
       this.drawRoundedRect(ctx, rx + 3, ry + 3, rw - 6, rh - 6, Math.max(4, radius - 3));
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = iceLevel >= 2 ? 2.2 : 1.6;
+      ctx.strokeStyle = iceLevel >= 2 ? '#0284c7' : '#38bdf8';
       ctx.stroke();
 
       ctx.save();
       this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
       ctx.clip();
-      // Facette diagonale glacée
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.fillStyle = iceLevel >= 2 ? 'rgba(255, 255, 255, 0.28)' : 'rgba(56, 189, 248, 0.22)';
       ctx.beginPath();
       ctx.moveTo(rx, ry + rh);
       ctx.lineTo(rx + rw * 0.62, ry);
@@ -310,19 +378,24 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = iceLevel >= 2 ? 2.6 : 2;
       ctx.beginPath();
       ctx.moveTo(rx + rw * 0.14, ry + rh * 0.86);
       ctx.lineTo(rx + rw * 0.86, ry + rh * 0.14);
-      ctx.moveTo(rx + rw * 0.08, ry + rh * 0.48);
-      ctx.lineTo(rx + rw * 0.48, ry + rh * 0.08);
+      if (iceLevel >= 2) {
+        ctx.moveTo(rx + rw * 0.14, ry + rh * 0.14);
+        ctx.lineTo(rx + rw * 0.86, ry + rh * 0.86);
+      } else {
+        ctx.moveTo(rx + rw * 0.08, ry + rh * 0.48);
+        ctx.lineTo(rx + rw * 0.48, ry + rh * 0.08);
+      }
       ctx.stroke();
       ctx.restore();
     }
 
     // Lettre principale (bleu nuit très foncé sur glace pour un contraste maximal)
-    ctx.fillStyle = cell.frozen ? '#0f172a' : pal.text;
+    ctx.fillStyle = iceLevel > 0 ? '#0f172a' : pal.text;
     ctx.font = `900 ${Math.floor(rh * 0.58)}px Outfit, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -331,7 +404,7 @@ export class Renderer {
     // Badge points en bas à droite
     const pts = LETTER_POINTS[cell.letter];
     if (pts && rw >= 36) {
-      ctx.fillStyle = cell.frozen
+      ctx.fillStyle = iceLevel > 0
         ? 'rgba(15, 23, 42, 0.72)'
         : (cat === 'vowel' ? 'rgba(17, 24, 39, 0.65)' : 'rgba(255, 255, 255, 0.82)');
       ctx.font = `700 ${Math.max(8, Math.floor(rh * 0.21))}px Outfit, sans-serif`;
@@ -354,8 +427,27 @@ export class Renderer {
       ctx.fillText(`×${cell.mult}`, rx + 3 + badgeW / 2, ry + 3 + badgeH / 2 + 0.5);
     }
 
+    // Badge Compte à rebours ⏳N en haut à gauche (ou droite si mult présent)
+    if (hasTimer) {
+      const tW = Math.max(25, rw * 0.52);
+      const tH = Math.max(15, rh * 0.28);
+      const tx = cell.mult > 1 ? rx + rw - tW - 3 : rx + 3;
+      const ty = ry + 3;
+      this.drawRoundedRect(ctx, tx, ty, tW, tH, 6);
+      ctx.fillStyle = cell.timer <= 2 ? '#dc2626' : '#991b1b';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#fecdd3';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${Math.max(9, Math.floor(tH * 0.72))}px Outfit, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`⏳${cell.timer}`, tx + tW / 2, ty + tH / 2 + 0.5);
+    }
+
     // Icône bonus 💣 / ⚡ / 🌈 en haut à droite
-    if (cell.power) {
+    if (cell.power && !(hasTimer && cell.mult > 1)) {
       const icon = cell.power === 'bomb' ? '💣' : cell.power === 'lightning' ? '⚡' : '🌈';
       ctx.font = `${Math.max(11, Math.floor(rh * 0.28))}px Outfit, sans-serif`;
       ctx.textAlign = 'right';
@@ -363,16 +455,18 @@ export class Renderer {
       ctx.fillText(icon, rx + rw - 3, ry + 2);
     }
 
-    // Flocon ❄️ dans une pastille foncée en bas à gauche si gelé
-    if (cell.frozen) {
-      const pillSize = Math.max(16, Math.floor(rh * 0.34));
-      this.drawRoundedRect(ctx, rx + 2, ry + rh - pillSize - 2, pillSize, pillSize, 6);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    // Pastille glace ❄️ ou ❄️×2 en bas à gauche si gelé
+    if (iceLevel > 0) {
+      const pillW = iceLevel >= 2 ? Math.max(28, Math.floor(rh * 0.56)) : Math.max(16, Math.floor(rh * 0.34));
+      const pillH = Math.max(16, Math.floor(rh * 0.34));
+      this.drawRoundedRect(ctx, rx + 2, ry + rh - pillH - 2, pillW, pillH, 6);
+      ctx.fillStyle = iceLevel >= 2 ? 'rgba(3, 105, 161, 0.92)' : 'rgba(15, 23, 42, 0.8)';
       ctx.fill();
-      ctx.font = `${Math.max(10, Math.floor(pillSize * 0.76))}px Outfit, sans-serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${Math.max(9, Math.floor(pillH * 0.66))}px Outfit, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('❄️', rx + 2 + pillSize / 2, ry + rh - pillSize / 2 - 1.5);
+      ctx.fillText(iceLevel >= 2 ? '❄️×2' : '❄️', rx + 2 + pillW / 2, ry + rh - pillH / 2 - 1.5);
     }
 
     ctx.restore();

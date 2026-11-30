@@ -1,12 +1,12 @@
-import { getLevelConfig } from './levels.js?v=30';
+import { getLevelConfig } from './levels.js?v=33';
 import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
   findHintWord
-} from './words.js?v=32';
-import { Renderer } from './renderer.js?v=32';
-import { sound } from './audio.js?v=30';
+} from './words.js?v=33';
+import { Renderer } from './renderer.js?v=33';
+import { sound } from './audio.js?v=33';
 import { fetchDefinition } from './definitions.js?v=16';
 
 const GRID_SIZE = 6;
@@ -22,6 +22,7 @@ const movesVal = document.getElementById('movesVal');
 const scoreVal = document.getElementById('scoreVal');
 const goalFill = document.getElementById('goalFill');
 const goalScoreText = document.getElementById('goalScoreText');
+const minLenChip = document.getElementById('minLenChip');
 const subGoalChip = document.getElementById('subGoalChip');
 const feverFill = document.getElementById('feverFill');
 const feverText = document.getElementById('feverText');
@@ -128,7 +129,9 @@ function createCell(r, letter, opts = {}) {
     letter,
     mult: opts.mult || 1,
     power: opts.power || null,
-    frozen: Boolean(opts.frozen),
+    ice: opts.ice || 0,
+    stone: Boolean(opts.stone),
+    timer: opts.timer || 0,
     y: opts.startY !== undefined ? opts.startY : r,
     vy: 0,
     scale: opts.scale !== undefined ? opts.scale : 1
@@ -149,26 +152,35 @@ function buildLevelGrid(cfg) {
       coords.push([r, c]);
     }
   }
-  const shuffleCoords = () => {
-    for (let i = coords.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [coords[i], coords[j]] = [coords[j], coords[i]];
-    }
-  };
-  shuffleCoords();
+  for (let i = coords.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [coords[i], coords[j]] = [coords[j], coords[i]];
+  }
 
   let idx = 0;
-  // Multiplicateurs ×2 / ×3
+  // 1. Tuiles Pierre 🪨 (obstacles à détruire par mot adjacent ou explosion)
+  for (let i = 0; i < (cfg.stoneCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].stone = true;
+    grid[r][c].letter = '';
+  }
+  // 2. Tuiles gelées ❄️ (simple = 1, double = 2)
+  const doubleCount = cfg.doubleIceCount || 0;
+  for (let i = 0; i < (cfg.iceCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].ice = i < doubleCount ? 2 : 1;
+  }
+  // 3. Tuiles Compte à rebours ⏳
+  for (let i = 0; i < (cfg.timerCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].timer = cfg.timerStart || 5;
+  }
+  // 4. Multiplicateurs ×2 / ×3
   for (let i = 0; i < (cfg.multCount || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].mult = Math.random() < 0.28 ? 3 : 2;
   }
-  // Tuiles gelées ❄️
-  for (let i = 0; i < (cfg.iceCount || 0) && idx < coords.length; i++, idx++) {
-    const [r, c] = coords[idx];
-    grid[r][c].frozen = true;
-  }
-  // Bombes et éclairs initiaux
+  // 5. Bombes et éclairs initiaux
   for (let i = 0; i < (cfg.preBombs || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].power = 'bomb';
@@ -182,11 +194,12 @@ function buildLevelGrid(cfg) {
 }
 
 function ensurePlayableGrid() {
-  let hint = findHintWord(state.grid, 3);
+  const minLen = state.levelCfg?.minWordLen || 3;
+  let hint = findHintWord(state.grid, { minLen, preferredMinLen: minLen, maxLen: 6 });
   let tries = 0;
-  while (!hint && tries < 6) {
+  while (!hint && tries < 8) {
     shuffleGridLetters(true);
-    hint = findHintWord(state.grid, 3);
+    hint = findHintWord(state.grid, { minLen, preferredMinLen: minLen, maxLen: 6 });
     tries++;
   }
 }
@@ -195,7 +208,8 @@ function shuffleGridLetters(silent = false) {
   const letters = [];
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
-      if (state.grid[r][c]) letters.push(state.grid[r][c].letter);
+      const cell = state.grid[r][c];
+      if (cell && !cell.stone) letters.push(cell.letter);
     }
   }
   for (let i = letters.length - 1; i > 0; i--) {
@@ -205,9 +219,10 @@ function shuffleGridLetters(silent = false) {
   let k = 0;
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
-      if (state.grid[r][c]) {
-        state.grid[r][c].letter = letters[k++];
-        state.grid[r][c].scale = 0.5;
+      const cell = state.grid[r][c];
+      if (cell && !cell.stone) {
+        cell.letter = letters[k++];
+        cell.scale = 0.5;
       }
     }
   }
@@ -225,6 +240,7 @@ function updateIntroOverlay() {
   if (cfg.goalType === 'ice') parts.push(`Brise ${cfg.goalCount} glaces ❄️`);
   else if (cfg.goalType === 'long4') parts.push(`Forme ${cfg.goalCount} mots de 4+ lettres`);
   else if (cfg.goalType === 'long5') parts.push(`Forme ${cfg.goalCount} mots de 5+ lettres`);
+  if ((cfg.minWordLen || 3) >= 4) parts.push(`${cfg.minWordLen}+ lettres min.`);
   introLevelDesc.textContent = parts.join(' • ');
 }
 
@@ -281,7 +297,7 @@ function countRemainingIce() {
   let left = 0;
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
-      if (state.grid[r][c]?.frozen) left++;
+      if ((state.grid[r][c]?.ice || 0) > 0) left++;
     }
   }
   return left;
@@ -319,6 +335,17 @@ function updateHUD() {
       starMarks[i].classList.toggle('lit', state.score >= th);
     }
   });
+
+  // Badge longueur min si >= 4
+  const minLen = cfg.minWordLen || 3;
+  if (minLenChip) {
+    if (minLen >= 4) {
+      minLenChip.style.display = 'inline-flex';
+      minLenChip.textContent = `${minLen}+ LET.`;
+    } else {
+      minLenChip.style.display = 'none';
+    }
+  }
 
   // Objectif secondaire
   if (cfg.goalType === 'ice') {
@@ -364,14 +391,15 @@ function updateLivePill(invalidShake = false) {
   }
   liveWordPill.classList.remove('invalid');
 
+  const minLen = state.levelCfg?.minWordLen || 3;
   if (state.tracePath.length === 0) {
     liveWordPill.classList.remove('valid', 'active');
-    liveWordPill.innerHTML = `<span class="live-hint">Glisse sur 3+ lettres voisines pour former un mot</span>`;
+    liveWordPill.innerHTML = `<span class="live-hint">Glisse sur ${minLen}+ lettres voisines pour former un mot</span>`;
     return;
   }
 
   const word = getTracedWord();
-  const valid = isValidWord(word);
+  const valid = isValidWord(word, minLen);
   state.traceValid = valid;
   liveWordPill.classList.add('active');
   liveWordPill.classList.toggle('valid', valid);
@@ -488,7 +516,7 @@ gameCanvas.addEventListener('pointerdown', (e) => {
   if (!hit) return;
 
   const [r, c] = hit;
-  if (!state.grid[r][c]) return;
+  if (!state.grid[r][c] || state.grid[r][c].stone) return;
 
   e.preventDefault();
   clearHint();
@@ -523,10 +551,10 @@ window.addEventListener('pointermove', (e) => {
     }
   }
 
-  // Adjacente (8 directions) et pas déjà dans le tracé
+  // Adjacente (8 directions) et pas déjà dans le tracé (ignore les rochers 🪨)
   if (Math.abs(r - lastR) <= 1 && Math.abs(c - lastC) <= 1) {
     const already = path.some(([pr, pc]) => pr === r && pc === c);
-    if (!already && path.length < 8 && state.grid[r][c]) {
+    if (!already && path.length < 8 && state.grid[r][c] && !state.grid[r][c].stone) {
       path.push([r, c]);
       sound.selectLetter(path.length - 1);
       updateLivePill();
@@ -545,7 +573,8 @@ function handleTraceRelease() {
   }
 
   const word = getTracedWord();
-  if (!isValidWord(word)) {
+  const minLen = state.levelCfg?.minWordLen || 3;
+  if (!isValidWord(word, minLen)) {
     if (state.tracePath.length >= 2) {
       sound.invalid();
       updateLivePill(true);
@@ -665,6 +694,22 @@ function submitValidWord(word, path) {
     }
   }
 
+  // Briser les tuiles Pierre 🪨 adjacentes aux lettres du mot ou aux explosions
+  const stoneTargets = [];
+  for (const key of clearingSet) {
+    const [r, c] = key.split(',').map(Number);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && state.grid[nr][nc]?.stone) {
+          stoneTargets.push(`${nr},${nc}`);
+        }
+      }
+    }
+  }
+  stoneTargets.forEach(k => clearingSet.add(k));
+
   state.score += bonusPoints;
 
   // Forge d'un nouveau bonus sur la dernière case si mot de 5+ lettres
@@ -714,6 +759,8 @@ function finishClearing() {
   }
 
   let brokeIce = false;
+  let brokeStone = false;
+  let defusedTimer = 0;
   const forgedKey = state.forgedCell ? `${state.forgedCell.r},${state.forgedCell.c}` : null;
 
   for (const key of state.clearingSet) {
@@ -721,7 +768,31 @@ function finishClearing() {
     const cell = state.grid[r][c];
     if (!cell) continue;
 
-    if (cell.frozen) {
+    if (cell.stone) {
+      brokeStone = true;
+      renderer.spawnStoneParticles(r, c, 14);
+      state.grid[r][c] = null;
+      continue;
+    }
+
+    if ((cell.timer || 0) > 0) {
+      defusedTimer++;
+      state.score += 1000;
+      renderer.spawnPopup('⏱️ DÉSAMORCÉ +1 000 !', r, c, '#00ff88', 1.1);
+    }
+
+    if ((cell.ice || 0) >= 2) {
+      // Double glace : se fissure au 1er coup sans détruire la lettre !
+      brokeIce = true;
+      cell.ice = 1;
+      cell.timer = 0;
+      cell.scale = 0.65;
+      if (key === forgedKey) cell.power = state.forgedCell.power;
+      renderer.spawnIceParticles(r, c, 12);
+      continue;
+    }
+
+    if (cell.ice === 1) {
       brokeIce = true;
       state.iceBroken++;
       renderer.spawnIceParticles(r, c, 14);
@@ -733,7 +804,7 @@ function finishClearing() {
       // Conserver cette case et la transformer en tuile bonus !
       state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
         power: state.forgedCell.power,
-        frozen: false,
+        ice: 0,
         scale: 0.35
       });
     } else {
@@ -742,6 +813,7 @@ function finishClearing() {
   }
 
   if (brokeIce) sound.iceBreak();
+  if (brokeStone) sound.stoneBreak();
 
   state.clearingSet = null;
   state.forgedCell = null;
@@ -764,6 +836,48 @@ function finishClearing() {
       state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
         startY: -0.9 - spawnIdx * 0.95
       });
+    }
+  }
+
+  // Décompte des tuiles Compte à rebours ⏳ restantes
+  const explodedTimers = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const cell = state.grid[r][c];
+      if (cell && (cell.timer || 0) > 0) {
+        cell.timer--;
+        if (cell.timer <= 0) {
+          cell.timer = 0;
+          explodedTimers.push([r, c]);
+        }
+      }
+    }
+  }
+
+  if (explodedTimers.length > 0) {
+    sound.bomb();
+    renderer.triggerShake(13);
+    for (const [tr, tc] of explodedTimers) {
+      state.movesLeft = Math.max(0, state.movesLeft - 2);
+      renderer.spawnShockwave(tr, tc, '#ff2a55');
+      renderer.spawnPopup('💥 -2 COUPS !', tr, tc, '#ff2a55', 1.25);
+
+      // Geler jusqu'à 2 voisines non-pierre
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]];
+      let frozenAdded = 0;
+      for (const [dr, dc] of dirs) {
+        if (frozenAdded >= 2) break;
+        const nr = tr + dr;
+        const nc = tc + dc;
+        if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+          const nb = state.grid[nr][nc];
+          if (nb && !nb.stone && (nb.ice || 0) === 0) {
+            nb.ice = 1;
+            nb.scale = 0.65;
+            frozenAdded++;
+          }
+        }
+      }
     }
   }
 
@@ -845,9 +959,11 @@ hintBtn.addEventListener('click', () => {
   const needLong4 = goalType === 'long4' && !isSubGoalComplete();
   const hasGoal = needIce || needLong5 || needLong4;
 
+  const minLen = state.levelCfg.minWordLen || 3;
   const hintOpts = {
+    minLen,
     preferIce: needIce,
-    preferredMinLen: needLong5 ? 5 : 4,
+    preferredMinLen: Math.max(minLen, needLong5 ? 5 : 4),
     maxLen: needLong5 ? 7 : 6
   };
 

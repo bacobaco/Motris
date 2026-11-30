@@ -115,6 +115,11 @@ class SoundEngine {
     setTimeout(() => this.playTone(1850, 0.08, 'sine', 0.1, 1100), 35);
   }
 
+  stoneBreak() {
+    this.playTone(140, 0.14, 'sawtooth', 0.13, 55);
+    setTimeout(() => this.playTone(95, 0.12, 'triangle', 0.11, 45), 35);
+  }
+
   shuffle() {
     [330, 440, 554, 659].forEach((f, i) => {
       setTimeout(() => this.playTone(f, 0.07, 'triangle', 0.08), i * 35);
