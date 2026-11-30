@@ -772,6 +772,24 @@ body {
   color: #e2e8f0;
 }
 
+.def-pop-inf {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(0, 245, 255, 0.25);
+}
+
+.def-pop-inf-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  margin-bottom: 3px;
+}
+
+.def-pop-inf-head strong {
+  color: var(--neon-gold);
+  text-transform: uppercase;
+}
+
 /* Modales Niveaux & Aide */
 .modal-backdrop {
   position: fixed;

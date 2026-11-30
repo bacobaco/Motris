@@ -7,7 +7,7 @@ import {
 } from './words.js?v=33';
 import { Renderer } from './renderer.js?v=33';
 import { sound } from './audio.js?v=33';
-import { fetchDefinition } from './definitions.js?v=16';
+import { fetchDefinition } from './definitions.js?v=34';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 260;
@@ -60,6 +60,9 @@ const defPopover = document.getElementById('defPopover');
 const defPopWord = document.getElementById('defPopWord');
 const defPopPos = document.getElementById('defPopPos');
 const defPopText = document.getElementById('defPopText');
+const defPopInf = document.getElementById('defPopInf');
+const defPopInfWord = document.getElementById('defPopInfWord');
+const defPopInfText = document.getElementById('defPopInfText');
 
 const renderer = new Renderer(gameCanvas, GRID_SIZE);
 
@@ -418,8 +421,9 @@ function updateLivePill(invalidShake = false) {
 function positionDefPopover(anchorEl) {
   const rect = anchorEl.getBoundingClientRect();
   const popW = Math.min(280, window.innerWidth - 20);
+  const popH = defPopover.offsetHeight || 120;
   const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
-  const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+  const top = Math.max(10, Math.min(window.innerHeight - popH - 12, rect.bottom + 8));
   defPopover.style.left = `${left}px`;
   defPopover.style.top = `${top}px`;
 }
@@ -429,6 +433,7 @@ async function showWordDefinition(word, anchorEl, autoHideMs = 0) {
   defPopWord.textContent = word;
   defPopPos.textContent = 'Recherche…';
   defPopText.textContent = 'Chargement de la définition…';
+  if (defPopInf) defPopInf.style.display = 'none';
   positionDefPopover(anchorEl);
   defPopover.classList.add('visible');
 
@@ -437,6 +442,15 @@ async function showWordDefinition(word, anchorEl, autoHideMs = 0) {
     defPopWord.textContent = def.title || word;
     defPopPos.textContent = def.pos || 'Français';
     defPopText.textContent = def.text;
+    if (defPopInf) {
+      if (def.infinitive) {
+        defPopInfWord.textContent = def.infinitive.title;
+        defPopInfText.textContent = def.infinitive.text;
+        defPopInf.style.display = 'block';
+      } else {
+        defPopInf.style.display = 'none';
+      }
+    }
     positionDefPopover(anchorEl);
   }
   if (autoHideMs > 0) {

@@ -1,6 +1,7 @@
-// Récupération des vraies définitions françaises via Wiktionnaire (avec recherche insensible aux accents)
+// Récupération des vraies définitions françaises via Wiktionnaire (avec infinitif pour les verbes conjugués)
 
 const defCache = new Map();
+const infCache = new Map();
 
 function normalizeNoAccents(str) {
   return str
@@ -9,7 +10,7 @@ function normalizeNoAccents(str) {
     .toUpperCase();
 }
 
-function parseFrenchExtract(rawExtract, displayTitle) {
+function parseFrenchExtract(rawExtract, displayTitle, preferVerb = false) {
   if (!rawExtract) return null;
 
   // Exiger explicitement la section "== Français ==" pour ne pas prendre un mot anglais/étranger
@@ -27,6 +28,7 @@ function parseFrenchExtract(rawExtract, displayTitle) {
 
   const skipTitles = /^(étymologie|prononciation|anagrammes|voir aussi|références|synonymes|antonymes|dérivés|traductions|notes|citations|homophones|paronymes|vocabulaire|apparentés)/i;
 
+  const candidates = [];
   for (let i = 0; i < parts.length; i++) {
     const pos = parts[i].title;
     if (skipTitles.test(pos)) continue;
@@ -40,23 +42,44 @@ function parseFrenchExtract(rawExtract, displayTitle) {
       .map(l => l.trim())
       .filter(l => l.length > 0 && !l.startsWith('===='));
 
-    // Filtrer la ligne d'en-tête phonétique / genre (ex: "énol \e.nɔl\ masculin")
+    // Filtrer la ligne d'en-tête phonétique / genre (ex: "parler \paʁ.le\ transitif ... (voir la conjugaison)")
     const defLines = lines.filter(l => {
-      if (l.includes('\\') && l.length < 110) return false;
-      if (/^(masculin|féminin|invariable|singulier|pluriel|transitif|intransitif)\b/i.test(l) && l.length < 45) return false;
+      if (/\\[^\\]+\\/.test(l)) return false;
+      if (/^(masculin|féminin|invariable|singulier|pluriel|transitif|intransitif)\b/i.test(l) && l.length < 60) return false;
       const firstWord = l.split(/\s+/)[0].replace(/[.,;:!?]/g, '');
-      if (normalizeNoAccents(firstWord) === normalizeNoAccents(displayTitle) && l.length < 65 && !l.includes('.')) return false;
+      if (normalizeNoAccents(firstWord) === normalizeNoAccents(displayTitle) && l.length < 130 && !l.includes('.')) return false;
       return l.length > 8;
     });
 
     if (defLines.length > 0) {
       let text = defLines[0];
       if (text.length > 210) text = text.slice(0, 207).trimEnd() + '…';
-      return { title: displayTitle, pos, text };
+      candidates.push({ title: displayTitle, pos, text });
     }
   }
 
-  return null;
+  if (candidates.length === 0) return null;
+  if (preferVerb) {
+    const verbEntry = candidates.find(c => /^verbe\b/i.test(c.pos));
+    if (verbEntry) return verbEntry;
+  }
+  return candidates[0];
+}
+
+function extractInfinitive(pos, text, displayTitle) {
+  const isVerbForm = /^forme de verbe/i.test(pos)
+    || /(?:personne|participe|impératif|indicatif|subjonctif|conditionnel|passé simple|imparfait|futur)/i.test(text);
+  if (!isVerbForm) return null;
+
+  let m = text.match(/du\s+verbe\s+(?:se\s+|s['’])?([a-zàâäéèêëîïôöùûüçœæ-]+)/i);
+  if (!m) {
+    m = text.match(/(?:de|d['’])\s+(?:se\s+|s['’])?([a-zàâäéèêëîïôöùûüçœæ-]+)\s*\.?\s*$/i);
+  }
+  if (!m) return null;
+
+  const inf = m[1].toLowerCase();
+  if (!inf || inf === displayTitle.toLowerCase()) return null;
+  return inf;
 }
 
 async function queryExtractByTitle(title) {
@@ -86,7 +109,6 @@ async function findAccentedCandidates(upperWord) {
       matches.push(t);
     }
   }
-  // Préférer les titres en minuscules (ex: "énol", "ère", "café", "étoile") avant les majuscules
   matches.sort((a, b) => {
     const aLower = a === a.toLowerCase() ? 0 : 1;
     const bLower = b === b.toLowerCase() ? 0 : 1;
@@ -95,23 +117,56 @@ async function findAccentedCandidates(upperWord) {
   return matches.slice(0, 4);
 }
 
+async function resolveInfinitiveDefinition(infinitive) {
+  const key = infinitive.toLowerCase();
+  if (infCache.has(key)) return infCache.get(key);
+
+  const p = (async () => {
+    const direct = await queryExtractByTitle(key);
+    const parsed = direct ? parseFrenchExtract(direct.extract, direct.title, true) : null;
+    if (parsed) return { title: parsed.title, text: parsed.text };
+
+    const candidates = await findAccentedCandidates(normalizeNoAccents(key));
+    for (const cand of candidates) {
+      const page = await queryExtractByTitle(cand);
+      const candParsed = page ? parseFrenchExtract(page.extract, page.title, true) : null;
+      if (candParsed) return { title: candParsed.title, text: candParsed.text };
+    }
+    return null;
+  })();
+
+  infCache.set(key, p);
+  return p;
+}
+
 export async function fetchDefinition(word) {
   const key = word.toUpperCase();
   if (defCache.has(key)) return defCache.get(key);
 
   const promise = (async () => {
     try {
-      // 1. Essai direct en minuscules (avec vérification stricte de la section "== Français ==")
+      let parsed = null;
       const direct = await queryExtractByTitle(key.toLowerCase());
-      const directParsed = direct ? parseFrenchExtract(direct.extract, direct.title) : null;
-      if (directParsed) return directParsed;
+      parsed = direct ? parseFrenchExtract(direct.extract, direct.title) : null;
 
-      // 2. Recherche insensible aux accents (trouve "énol", "ère", "café", "étoile", "étaient"...)
-      const candidates = await findAccentedCandidates(key);
-      for (const cand of candidates) {
-        const page = await queryExtractByTitle(cand);
-        const parsed = page ? parseFrenchExtract(page.extract, page.title) : null;
-        if (parsed) return parsed;
+      if (!parsed) {
+        const candidates = await findAccentedCandidates(key);
+        for (const cand of candidates) {
+          const page = await queryExtractByTitle(cand);
+          parsed = page ? parseFrenchExtract(page.extract, page.title) : null;
+          if (parsed) break;
+        }
+      }
+
+      if (parsed) {
+        const inf = extractInfinitive(parsed.pos, parsed.text, parsed.title);
+        if (inf) {
+          const infDef = await resolveInfinitiveDefinition(inf);
+          if (infDef) {
+            parsed.infinitive = infDef;
+          }
+        }
+        return parsed;
       }
 
       return {
