@@ -1,12 +1,12 @@
-import { getLevelConfig } from './levels.js?v=33';
+import { getLevelConfig } from './levels.js?v=36';
 import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
   findHintWord
-} from './words.js?v=33';
-import { Renderer } from './renderer.js?v=33';
-import { sound } from './audio.js?v=33';
+} from './words.js?v=36';
+import { Renderer } from './renderer.js?v=36';
+import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=34';
 
 const GRID_SIZE = 6;
@@ -123,8 +123,14 @@ const state = {
   forgedCell: null, // { r, c, power }
   clearingStart: 0,
   clearingProgress: 0,
+  dirty: true,
+  lastPulseDraw: 0,
   lastTime: 0
 };
+
+function markDirty() {
+  state.dirty = true;
+}
 
 // --- Génération de plateau 6×6 ---
 function createCell(r, letter, opts = {}) {
@@ -196,8 +202,11 @@ function buildLevelGrid(cfg) {
   return grid;
 }
 
-function ensurePlayableGrid() {
+function ensurePlayableGrid(force = false) {
   const minLen = state.levelCfg?.minWordLen || 3;
+  if (!force && minLen <= 3 && (state.levelCfg?.stoneCount || 0) === 0) {
+    return;
+  }
   let hint = findHintWord(state.grid, { minLen, preferredMinLen: minLen, maxLen: 6 });
   let tries = 0;
   while (!hint && tries < 8) {
@@ -233,6 +242,7 @@ function shuffleGridLetters(silent = false) {
     sound.shuffle();
     renderer.spawnPopup('🔀 MÉLANGÉ !', 2.5, 2.5, '#00f5ff', 1.1);
   }
+  markDirty();
 }
 
 // --- Démarrage de niveau ---
@@ -288,6 +298,7 @@ function startLevel(levelNum) {
   updateLivePill();
   updateHUD();
   renderer.resize();
+  markDirty();
 }
 
 function hideAllOverlays() {
@@ -492,7 +503,6 @@ function renderWordsBar() {
 }
 
 function addValidatedWord(word, pts, mult) {
-  fetchDefinition(word);
   state.validatedWords.unshift({ word, pts, mult });
   if (state.validatedWords.length > 10) state.validatedWords.pop();
   renderWordsBar();
@@ -520,7 +530,10 @@ function getCellFromPointer(clientX, clientY, requireTightHitbox = false) {
 
 function clearHint() {
   clearTimeout(state.hintTimer);
-  state.hintPath = null;
+  if (state.hintPath) {
+    state.hintPath = null;
+    markDirty();
+  }
 }
 
 gameCanvas.addEventListener('pointerdown', (e) => {
@@ -539,6 +552,7 @@ gameCanvas.addEventListener('pointerdown', (e) => {
   gameCanvas.setPointerCapture?.(e.pointerId);
   sound.selectLetter(0);
   updateLivePill();
+  markDirty();
 });
 
 window.addEventListener('pointermove', (e) => {
@@ -561,6 +575,7 @@ window.addEventListener('pointermove', (e) => {
       path.pop();
       sound.backtrack();
       updateLivePill();
+      markDirty();
       return;
     }
   }
@@ -572,6 +587,7 @@ window.addEventListener('pointermove', (e) => {
       path.push([r, c]);
       sound.selectLetter(path.length - 1);
       updateLivePill();
+      markDirty();
     }
   }
 });
@@ -583,6 +599,7 @@ function handleTraceRelease() {
   if (state.phase !== 'PLAYING' || state.tracePath.length === 0) {
     state.tracePath = [];
     updateLivePill();
+    markDirty();
     return;
   }
 
@@ -597,6 +614,7 @@ function handleTraceRelease() {
     }
     state.tracePath = [];
     state.traceValid = false;
+    markDirty();
     return;
   }
 
@@ -764,6 +782,7 @@ function submitValidWord(word, path) {
 
   updateLivePill();
   updateHUD();
+  markDirty();
 }
 
 function finishClearing() {
@@ -898,6 +917,7 @@ function finishClearing() {
   state.phase = 'PLAYING';
   ensurePlayableGrid();
   updateHUD();
+  markDirty();
 
   // Vérification victoire / défaite
   if (isLevelWon()) {
@@ -960,8 +980,9 @@ shuffleBtn.addEventListener('click', () => {
   state.shufflesLeft--;
   clearHint();
   shuffleGridLetters(false);
-  ensurePlayableGrid();
+  ensurePlayableGrid(true);
   updateHUD();
+  markDirty();
 });
 
 hintBtn.addEventListener('click', () => {
@@ -995,7 +1016,7 @@ hintBtn.addEventListener('click', () => {
 
   if (!hint) {
     shuffleGridLetters(false);
-    ensurePlayableGrid();
+    ensurePlayableGrid(true);
     return;
   }
 
@@ -1010,8 +1031,10 @@ hintBtn.addEventListener('click', () => {
   renderer.spawnPopup(label, hint.path[0][0], hint.path[0][1], '#ffea00', 1.15);
   state.hintTimer = setTimeout(() => {
     state.hintPath = null;
+    markDirty();
   }, 3500);
   updateHUD();
+  markDirty();
 });
 
 // --- Sélecteur de Niveaux ---
@@ -1110,32 +1133,54 @@ helpModal.addEventListener('click', (e) => {
   if (e.target === helpModal) helpModal.classList.remove('open');
 });
 
-// --- Boucle de rendu 60 FPS ---
+// --- Boucle de rendu optimisée à la demande (fluide sur vieilles tablettes) ---
 function loop(now) {
+  const dt = Math.min(45, Math.max(8, now - (state.lastTime || now)));
   state.lastTime = now;
+  const dtScale = dt / 16.67;
+
   try {
     if (state.phase === 'CLEARING') {
       state.clearingProgress = Math.min(1, (now - state.clearingStart) / CLEAR_DURATION);
+      state.dirty = true;
       if (state.clearingProgress >= 1) {
         finishClearing();
       }
     }
-    renderer.updateEffects();
-    renderer.render(state, now);
+
+    const activeAnim = renderer.hasActiveAnimations(state.grid);
+    const hasHint = Boolean(state.hintPath);
+    const hasPulse = !activeAnim && !state.isTracing && renderer.hasIdlePulseTiles(state.grid);
+
+    // Au repos : ~20 FPS seulement si des tuiles bonus pulsent, 0 FPS si totalement statique
+    const pulseReady = hasPulse && (now - state.lastPulseDraw >= 50);
+
+    if (state.dirty || activeAnim || hasHint || state.isTracing || pulseReady) {
+      if (activeAnim) renderer.updateEffects(dtScale);
+      if (activeAnim) renderer.updateGridPhysics(state.grid, dtScale);
+      renderer.render(state, now);
+      state.dirty = false;
+      if (pulseReady) state.lastPulseDraw = now;
+    }
   } catch (err) {
     console.error('Erreur Motris:', err);
     if (state.phase === 'CLEARING') {
       state.clearingSet = null;
       state.phase = 'PLAYING';
+      state.dirty = true;
     }
   }
   requestAnimationFrame(loop);
 }
 
+const handleResize = () => {
+  renderer.resize();
+  markDirty();
+};
 if (typeof ResizeObserver !== 'undefined') {
-  new ResizeObserver(() => renderer.resize()).observe(boardFrame);
+  new ResizeObserver(handleResize).observe(boardFrame);
 }
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', handleResize);
 
 // Préparation écran d'accueil
 state.grid = buildLevelGrid(state.levelCfg);

@@ -24,7 +24,8 @@ function ensurePrefixSet() {
   PREFIX_SET = new Set();
   for (const w of WORD_SET) {
     if (w.length < 3 || w.length > 7) continue;
-    for (let len = 1; len <= w.length; len++) {
+    const maxP = Math.min(w.length, 6);
+    for (let len = 2; len <= maxP; len++) {
       PREFIX_SET.add(w.slice(0, len));
     }
   }
@@ -104,11 +105,11 @@ export function findHintWord(grid, options = 4) {
   const opts = typeof options === 'number'
     ? { minLen: 3, preferredMinLen: options, preferIce: false, maxLen: 6 }
     : {
-        minLen: options.minLen ?? 3,
-        preferredMinLen: Math.max(options.minLen ?? 3, options.preferredMinLen ?? 4),
-        preferIce: Boolean(options.preferIce),
-        maxLen: options.maxLen ?? 6
-      };
+      minLen: options.minLen ?? 3,
+      preferredMinLen: Math.max(options.minLen ?? 3, options.preferredMinLen ?? 4),
+      preferIce: Boolean(options.preferIce),
+      maxLen: options.maxLen ?? 6
+    };
 
   const prefixes = ensurePrefixSet();
   const size = grid.length;
@@ -123,8 +124,8 @@ export function findHintWord(grid, options = 4) {
 
   const dirs = [
     [-1, -1], [-1, 0], [-1, 1],
-    [0, -1],           [0, 1],
-    [1, -1],  [1, 0],  [1, 1]
+    [0, -1], [0, 1],
+    [1, -1], [1, 0], [1, 1]
   ];
 
   const shuffleArr = (arr) => {
@@ -214,7 +215,7 @@ export function findHintWord(grid, options = 4) {
       if (visited[nr][nc] || !nextCell || nextCell.stone) continue;
 
       const nextWord = word + nextCell.letter;
-      if (!prefixes.has(nextWord)) continue;
+      if (nextWord.length <= 6 && !prefixes.has(nextWord)) continue;
 
       visited[nr][nc] = true;
       path.push([nr, nc]);
@@ -228,7 +229,6 @@ export function findHintWord(grid, options = 4) {
   for (const [sr, sc] of starts) {
     const cell = grid[sr][sc];
     const ch = cell.letter;
-    if (!prefixes.has(ch)) continue;
     visited[sr][sc] = true;
     path.push([sr, sc]);
     dfs(sr, sc, ch, (cell.ice || 0) > 0);
