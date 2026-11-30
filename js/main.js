@@ -5,7 +5,7 @@ import {
   scoreTrace,
   findHintWord
 } from './words.js?v=30';
-import { Renderer } from './renderer.js?v=30';
+import { Renderer } from './renderer.js?v=31';
 import { sound } from './audio.js?v=30';
 import { fetchDefinition } from './definitions.js?v=16';
 
@@ -73,14 +73,14 @@ function loadProgress() {
         bestScores: parsed.bestScores || {}
       };
     }
-  } catch {}
+  } catch { }
   return { highestUnlocked: 1, stars: {}, bestScores: {} };
 }
 
 function saveProgress() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {}
+  } catch { }
 }
 
 const progress = loadProgress();

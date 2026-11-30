@@ -1,9 +1,9 @@
 import { getLetterCategory, LETTER_POINTS } from './words.js?v=30';
 
 const PALETTES = {
-  vowel:     { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
+  vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
   consonant: { top: '#00f5ff', bot: '#0077ff', border: '#b3ffff', text: '#04101f', glow: '#00f5ff' },
-  rare:      { top: '#ff2aff', bot: '#9d00ff', border: '#ffb3ff', text: '#ffffff', glow: '#ff2aff' }
+  rare: { top: '#ff2aff', bot: '#9d00ff', border: '#ffb3ff', text: '#ffffff', glow: '#ff2aff' }
 };
 
 export class Renderer {
@@ -245,6 +245,9 @@ export class Renderer {
     } else if (hinted) {
       ctx.shadowColor = '#ffea00';
       ctx.shadowBlur = 16 + Math.sin(now * 0.01) * 6;
+    } else if (cell.frozen) {
+      ctx.shadowColor = '#e0f2fe';
+      ctx.shadowBlur = 14;
     } else if (cell.power) {
       ctx.shadowColor = cell.power === 'bomb' ? '#ff2a55' : cell.power === 'lightning' ? '#00f5ff' : '#ff2aff';
       ctx.shadowBlur = 16;
@@ -254,8 +257,14 @@ export class Renderer {
     }
 
     const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
-    grad.addColorStop(0, pal.top);
-    grad.addColorStop(1, pal.bot);
+    if (cell.frozen) {
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.55, '#e0f2fe');
+      grad.addColorStop(1, '#cbd5e1');
+    } else {
+      grad.addColorStop(0, pal.top);
+      grad.addColorStop(1, pal.bot);
+    }
 
     this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
     ctx.fillStyle = grad;
@@ -264,46 +273,56 @@ export class Renderer {
     // Reflet glossy supérieur
     ctx.shadowBlur = 0;
     this.drawRoundedRect(ctx, rx + 2, ry + 2, rw - 4, rh * 0.36, Math.max(4, radius - 2));
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.fillStyle = cell.frozen ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.32)';
     ctx.fill();
 
-    // Bordure néon
+    // Bordure néon (ou cadre givré blanc épais)
     this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : 1.6);
+    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : (cell.frozen ? 3.2 : 1.6));
     ctx.strokeStyle = clearingProgress > 0
       ? '#ffffff'
       : selected
         ? (wordValid ? '#00ff88' : '#ffffff')
         : hinted
           ? '#ffea00'
-          : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
+          : cell.frozen
+            ? '#ffffff'
+            : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
     ctx.stroke();
 
-    // Surcouche cristalline si la tuile est gelée ❄️
+    // Facettes cristallines si la tuile est gelée ❄️
     if (cell.frozen) {
-      this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-      ctx.fillStyle = 'rgba(165, 243, 252, 0.38)';
-      ctx.fill();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = '#67e8f9';
+      this.drawRoundedRect(ctx, rx + 3, ry + 3, rw - 6, rh - 6, Math.max(4, radius - 3));
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#38bdf8';
       ctx.stroke();
 
-      // Diagonales givrées
       ctx.save();
+      this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
       ctx.clip();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+      // Facette diagonale glacée
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(rx, ry + rh);
+      ctx.lineTo(rx + rw * 0.62, ry);
+      ctx.lineTo(rx + rw, ry);
+      ctx.lineTo(rx + rw * 0.38, ry + rh);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(rx + rw * 0.15, ry + rh * 0.85);
-      ctx.lineTo(rx + rw * 0.85, ry + rh * 0.15);
-      ctx.moveTo(rx + rw * 0.05, ry + rh * 0.5);
-      ctx.lineTo(rx + rw * 0.5, ry + rh * 0.05);
+      ctx.moveTo(rx + rw * 0.14, ry + rh * 0.86);
+      ctx.lineTo(rx + rw * 0.86, ry + rh * 0.14);
+      ctx.moveTo(rx + rw * 0.08, ry + rh * 0.48);
+      ctx.lineTo(rx + rw * 0.48, ry + rh * 0.08);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Lettre principale
-    ctx.fillStyle = pal.text;
+    // Lettre principale (bleu nuit très foncé sur glace pour un contraste maximal)
+    ctx.fillStyle = cell.frozen ? '#0f172a' : pal.text;
     ctx.font = `900 ${Math.floor(rh * 0.58)}px Outfit, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -312,7 +331,9 @@ export class Renderer {
     // Badge points en bas à droite
     const pts = LETTER_POINTS[cell.letter];
     if (pts && rw >= 36) {
-      ctx.fillStyle = cat === 'vowel' ? 'rgba(17, 24, 39, 0.65)' : 'rgba(255, 255, 255, 0.82)';
+      ctx.fillStyle = cell.frozen
+        ? 'rgba(15, 23, 42, 0.72)'
+        : (cat === 'vowel' ? 'rgba(17, 24, 39, 0.65)' : 'rgba(255, 255, 255, 0.82)');
       ctx.font = `700 ${Math.max(8, Math.floor(rh * 0.21))}px Outfit, sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
@@ -342,12 +363,16 @@ export class Renderer {
       ctx.fillText(icon, rx + rw - 3, ry + 2);
     }
 
-    // Flocon ❄️ en bas à gauche si gelé
+    // Flocon ❄️ dans une pastille foncée en bas à gauche si gelé
     if (cell.frozen) {
-      ctx.font = `${Math.max(11, Math.floor(rh * 0.26))}px Outfit, sans-serif`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText('❄️', rx + 3, ry + rh - 2);
+      const pillSize = Math.max(16, Math.floor(rh * 0.34));
+      this.drawRoundedRect(ctx, rx + 2, ry + rh - pillSize - 2, pillSize, pillSize, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.font = `${Math.max(10, Math.floor(pillSize * 0.76))}px Outfit, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('❄️', rx + 2 + pillSize / 2, ry + rh - pillSize / 2 - 1.5);
     }
 
     ctx.restore();
