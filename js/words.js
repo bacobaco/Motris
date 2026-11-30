@@ -1,253 +1,173 @@
 import { DICT_RAW } from '../data/dictionnaire.js?v=13';
-import { TARGET_WORDS } from '../data/mots_cibles.js?v=9';
-import { LETTER_POINTS, RARE_LETTERS } from './pieces.js?v=9';
 
-const ALPHABET = 'EAINOSRTLUDCMPGBVHFQYXJKWZ';
+export const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'Y']);
+export const RARE_LETTERS = new Set(['K', 'W', 'X', 'Y', 'Z', 'Q', 'J', 'H']);
+
+export const LETTER_POINTS = {
+  A: 1, E: 1, I: 1, N: 1, O: 1, R: 1, S: 1, T: 1, U: 1, L: 1,
+  D: 2, G: 2, M: 2,
+  B: 3, C: 3, P: 3,
+  F: 4, H: 4, V: 4,
+  J: 8, Q: 8,
+  K: 10, W: 10, X: 10, Y: 10, Z: 10
+};
+
+// Distributions pondérées pour garantir des grilles 6×6 riches en mots français
+const VOWEL_POOL = 'EEEEEEEEEEEEAAAAAAAIIIIIIOOOOOOUUUUUY';
+const CONSONANT_POOL = 'SSSSSSRRRRRRNNNNNNTTTTTTLLLLLDDDDCCCPPPPMMMMFFVVBBGGHHJQX';
 
 export const WORD_SET = new Set(DICT_RAW.split(' '));
-Object.values(TARGET_WORDS).flat().forEach(w => WORD_SET.add(w));
+let PREFIX_SET = null;
 
-const resolveCache = new Map();
-
-export function resolveWord(str, minLen = 4) {
-  if (str.length < minLen || str.length > 8) return null;
-  if (str.includes('💣') || str.includes('⚡')) return null;
-
-  const starIdx = str.indexOf('★');
-  if (starIdx === -1) {
-    return WORD_SET.has(str) ? str : null;
-  }
-
-  if (resolveCache.has(str)) return resolveCache.get(str);
-
-  let starCount = 0;
-  for (let i = 0; i < str.length; i++) {
-    if (str[i] === '★') starCount++;
-  }
-  if (starCount > 2) {
-    const res = resolveWord(str.replace('★', 'E'), minLen);
-    resolveCache.set(str, res);
-    return res;
-  }
-
-  let result = null;
-  for (let i = 0; i < ALPHABET.length; i++) {
-    const cand = str.slice(0, starIdx) + ALPHABET[i] + str.slice(starIdx + 1);
-    if (starCount === 1) {
-      if (WORD_SET.has(cand)) { result = cand; break; }
-    } else {
-      const nextStar = cand.indexOf('★');
-      for (let j = 0; j < ALPHABET.length; j++) {
-        const cand2 = cand.slice(0, nextStar) + ALPHABET[j] + cand.slice(nextStar + 1);
-        if (WORD_SET.has(cand2)) { result = cand2; break; }
-      }
-      if (result) break;
+function ensurePrefixSet() {
+  if (PREFIX_SET) return PREFIX_SET;
+  PREFIX_SET = new Set();
+  for (const w of WORD_SET) {
+    if (w.length < 3 || w.length > 7) continue;
+    for (let len = 1; len <= w.length; len++) {
+      PREFIX_SET.add(w.slice(0, len));
     }
   }
-
-  if (resolveCache.size > 4000) resolveCache.clear();
-  resolveCache.set(str, result);
-  return result;
+  return PREFIX_SET;
 }
 
-export function isLetterTile(cell) {
-  return cell && cell.letter !== '💣' && cell.letter !== '⚡';
+export function getLetterCategory(ch) {
+  if (RARE_LETTERS.has(ch)) return 'rare';
+  if (VOWELS.has(ch)) return 'vowel';
+  return 'consonant';
 }
 
-export function scoreWord(word, rawLetters, cellMult = 1) {
-  const baseByLen = { 3: 600, 4: 1800, 5: 4200, 6: 9000, 7: 16000, 8: 30000 };
-  let base = baseByLen[Math.min(word.length, 8)] || 600;
+export function isValidWord(word) {
+  return word.length >= 3 && word.length <= 8 && WORD_SET.has(word);
+}
+
+// Pioche une lettre française en maintenant ~42 % de voyelles sur le plateau
+export function pickFrenchLetter(grid = null) {
+  let vowelRatio = 0.42;
+  if (grid) {
+    let total = 0;
+    let vowels = 0;
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        const cell = grid[r][c];
+        if (cell && cell.letter) {
+          total++;
+          if (VOWELS.has(cell.letter)) vowels++;
+        }
+      }
+    }
+    if (total > 0) vowelRatio = vowels / total;
+  }
+
+  let pickVowelChance = 0.42;
+  if (vowelRatio < 0.36) pickVowelChance = 0.72;
+  else if (vowelRatio < 0.40) pickVowelChance = 0.56;
+  else if (vowelRatio > 0.48) pickVowelChance = 0.24;
+
+  const pool = Math.random() < pickVowelChance ? VOWEL_POOL : CONSONANT_POOL;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// Calcul du score d'un tracé : base généreuse + points lettres + bonus tuiles + combo + fièvre
+export function scoreTrace(cells, feverActive = false, combo = 1) {
+  const len = cells.length;
+  const baseByLen = {
+    3: 250,
+    4: 650,
+    5: 1400,
+    6: 2800,
+    7: 5000,
+    8: 8000
+  };
+  let base = baseByLen[Math.min(len, 8)] || (8000 + (len - 8) * 3000);
   let letterBonus = 0;
+  let tileMult = 1;
   let hasRare = false;
 
-  for (const ch of rawLetters) {
-    letterBonus += (LETTER_POINTS[ch] || 1) * 120;
-    if (RARE_LETTERS.has(ch)) hasRare = true;
+  for (const cell of cells) {
+    letterBonus += (LETTER_POINTS[cell.letter] || 1) * 45;
+    if (RARE_LETTERS.has(cell.letter)) hasRare = true;
+    if (cell.mult > 1) tileMult *= cell.mult;
   }
 
   let total = base + letterBonus;
-  if (hasRare) total = Math.round(total * 1.5);
-  total = Math.round(total * cellMult);
-  return total;
+  if (hasRare) total = Math.round(total * 1.35);
+  total *= tileMult;
+  if (feverActive) total *= 2;
+  if (combo > 1) total = Math.round(total * (1 + (combo - 1) * 0.25));
+
+  return { points: total, tileMult };
 }
 
-// Scanne la grille 8×8 (horizontal et vertical, avec options minLen et allowReverse)
-export function findMatches(grid, bonusMap = new Map(), options = {}) {
-  const minLen = typeof options === 'number' ? options : (options.minLen ?? 4);
-  const allowReverse = typeof options === 'object' ? Boolean(options.allowReverse) : false;
-
+// DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (indice ou vérification de jouabilité)
+export function findHintWord(grid, preferredMinLen = 4) {
+  const prefixes = ensurePrefixSet();
   const size = grid.length;
-  const matchedCells = new Set();
-  const foundWords = [];
-  const triggeredBombs = [];
-  const triggeredLightnings = [];
-  const usedBonuses = new Set();
+  const visited = Array.from({ length: size }, () => Array(size).fill(false));
+  const path = [];
+  let bestHint = null;
+  let fallbackHint = null;
 
-  const computeCellMult = (cells) => {
-    let mult = 1;
-    for (const [r, c] of cells) {
-      const k = `${r},${c}`;
-      const b = bonusMap.get(k);
-      if (b) {
-        mult *= b;
-        usedBonuses.add(k);
-      }
-    }
-    return mult;
-  };
+  const dirs = [
+    [-1, -1], [-1, 0], [-1, 1],
+    [0, -1],           [0, 1],
+    [1, -1],  [1, 0],  [1, 1]
+  ];
 
-  const resolveSegment = (raw) => {
-    const forward = resolveWord(raw, minLen);
-    if (forward) return { word: forward, rawUsed: raw };
-    if (allowReverse) {
-      const rev = raw.split('').reverse().join('');
-      const backward = resolveWord(rev, minLen);
-      if (backward) return { word: backward, rawUsed: rev };
-    }
-    return null;
-  };
-
-  // 1. Mots Horizontaux (gauche -> droite, et droite -> gauche si allowReverse)
+  // Ordre aléatoire des cases de départ pour varier les indices
+  const starts = [];
   for (let r = 0; r < size; r++) {
-    let c = 0;
-    while (c < size) {
-      if (!isLetterTile(grid[r][c])) { c++; continue; }
-      let end = c;
-      while (end < size && isLetterTile(grid[r][end])) end++;
-      const segLen = end - c;
+    for (let c = 0; c < size; c++) {
+      if (grid[r][c]) starts.push([r, c]);
+    }
+  }
+  for (let i = starts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [starts[i], starts[j]] = [starts[j], starts[i]];
+  }
 
-      if (segLen >= minLen && segLen <= 8) {
-        let raw = '';
-        for (let k = c; k < end; k++) raw += grid[r][k].letter;
-        const match = resolveSegment(raw);
-        if (match) {
-          const cells = [];
-          for (let k = c; k < end; k++) {
-            cells.push([r, k]);
-            matchedCells.add(`${r},${k}`);
-          }
-          const cellMult = computeCellMult(cells);
-          foundWords.push({
-            word: match.word,
-            cells,
-            points: scoreWord(match.word, match.rawUsed, cellMult),
-            cellMult
-          });
-        }
+  function dfs(r, c, word) {
+    if (bestHint) return;
+    if (word.length >= 3 && WORD_SET.has(word)) {
+      const copy = path.map(([pr, pc]) => [pr, pc]);
+      if (word.length >= preferredMinLen) {
+        bestHint = { word, path: copy };
+        return;
       }
-      c = end + 1;
+      if (!fallbackHint) {
+        fallbackHint = { word, path: copy };
+      }
+    }
+    if (word.length >= 6) return;
+
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (visited[nr][nc] || !grid[nr][nc]) continue;
+
+      const nextWord = word + grid[nr][nc].letter;
+      if (!prefixes.has(nextWord)) continue;
+
+      visited[nr][nc] = true;
+      path.push([nr, nc]);
+      dfs(nr, nc, nextWord);
+      path.pop();
+      visited[nr][nc] = false;
+      if (bestHint) return;
     }
   }
 
-  // 2. Mots Verticaux (haut -> bas, et bas -> haut si allowReverse)
-  for (let c = 0; c < size; c++) {
-    let r = 0;
-    while (r < size) {
-      if (!isLetterTile(grid[r][c])) { r++; continue; }
-      let end = r;
-      while (end < size && isLetterTile(grid[end][c])) end++;
-      const segLen = end - r;
-
-      if (segLen >= minLen && segLen <= 8) {
-        let raw = '';
-        for (let k = r; k < end; k++) raw += grid[k][c].letter;
-        const match = resolveSegment(raw);
-        if (match) {
-          const cells = [];
-          for (let k = r; k < end; k++) {
-            cells.push([k, c]);
-            matchedCells.add(`${k},${c}`);
-          }
-          const cellMult = computeCellMult(cells);
-          foundWords.push({
-            word: match.word,
-            cells,
-            points: scoreWord(match.word, match.rawUsed, cellMult),
-            cellMult
-          });
-        }
-      }
-      r = end + 1;
-    }
+  for (const [sr, sc] of starts) {
+    const ch = grid[sr][sc].letter;
+    if (!prefixes.has(ch)) continue;
+    visited[sr][sc] = true;
+    path.push([sr, sc]);
+    dfs(sr, sc, ch);
+    path.pop();
+    visited[sr][sc] = false;
+    if (bestHint) break;
   }
 
-  // 3. Réaction en chaîne : Bombes (3×3) et Éclairs (Ligne + Colonne) adjacents aux mots validés
-  if (matchedCells.size > 0) {
-    const bombSeen = new Set();
-    const lightSeen = new Set();
-    const queue = [...matchedCells];
-
-    while (queue.length > 0) {
-      const key = queue.pop();
-      const [r, c] = key.split(',').map(Number);
-
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
-          const neighbor = grid[nr][nc];
-          if (!neighbor) continue;
-          const nKey = `${nr},${nc}`;
-
-          if (neighbor.letter === '💣' && !bombSeen.has(nKey)) {
-            bombSeen.add(nKey);
-            triggeredBombs.push({ r: nr, c: nc });
-            for (let br = -1; br <= 1; br++) {
-              for (let bc = -1; bc <= 1; bc++) {
-                const tr = nr + br;
-                const tc = nc + bc;
-                if (tr >= 0 && tr < size && tc >= 0 && tc < size && grid[tr][tc]) {
-                  const tk = `${tr},${tc}`;
-                  if (!matchedCells.has(tk)) {
-                    matchedCells.add(tk);
-                    queue.push(tk);
-                  }
-                }
-              }
-            }
-          } else if (neighbor.letter === '⚡' && !lightSeen.has(nKey)) {
-            lightSeen.add(nKey);
-            triggeredLightnings.push({ r: nr, c: nc });
-            for (let i = 0; i < size; i++) {
-              if (grid[nr][i]) {
-                const tk = `${nr},${i}`;
-                if (!matchedCells.has(tk)) { matchedCells.add(tk); queue.push(tk); }
-              }
-              if (grid[i][nc]) {
-                const tk = `${i},${nc}`;
-                if (!matchedCells.has(tk)) { matchedCells.add(tk); queue.push(tk); }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return { matchedCells, foundWords, triggeredBombs, triggeredLightnings, usedBonuses };
-}
-
-export function canPlacePiece(grid, piece, row, col) {
-  if (!piece) return false;
-  const size = grid.length;
-  for (const b of piece.blocks) {
-    const r = row + b.y;
-    const c = col + b.x;
-    if (r < 0 || r >= size || c < 0 || c >= size) return false;
-    if (grid[r][c]) return false;
-  }
-  return true;
-}
-
-export function previewPlacement(grid, bonusMap, piece, row, col, options = {}) {
-  if (!canPlacePiece(grid, piece, row, col)) {
-    return { valid: false, matchedCells: new Set(), foundWords: [] };
-  }
-  const sim = grid.map(r => r.slice());
-  for (const b of piece.blocks) {
-    sim[row + b.y][col + b.x] = { letter: b.letter };
-  }
-  const res = findMatches(sim, bonusMap, options);
-  return { valid: true, ...res };
+  return bestHint || fallbackHint;
 }

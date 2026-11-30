@@ -1,304 +1,397 @@
+import { getLevelConfig } from './levels.js?v=30';
 import {
-  PieceGenerator,
-  rotatePieceInPlace,
-  permutePieceLetters,
-  getPieceDimensions
-} from './pieces.js?v=25';
-import { findMatches, canPlacePiece, previewPlacement } from './words.js?v=24';
-import { Renderer } from './renderer.js?v=24';
-import { sound } from './audio.js?v=9';
+  isValidWord,
+  pickFrenchLetter,
+  scoreTrace,
+  findHintWord
+} from './words.js?v=30';
+import { Renderer } from './renderer.js?v=30';
+import { sound } from './audio.js?v=30';
 import { fetchDefinition } from './definitions.js?v=16';
 
-const GRID_SIZE = 8;
-const CLEAR_DURATION = 380;
-const FEVER_DURATION = 14000;
+const GRID_SIZE = 6;
+const CLEAR_DURATION = 260;
+const STORAGE_KEY = 'motris3_progress';
 
-// DOM
+// Éléments DOM
 const gameCanvas = document.getElementById('gameCanvas');
 const boardFrame = document.getElementById('boardFrame');
-const dragGhost = document.getElementById('dragGhost');
 
+const levelBadge = document.getElementById('levelBadge');
+const movesVal = document.getElementById('movesVal');
 const scoreVal = document.getElementById('scoreVal');
-const bestVal = document.getElementById('bestVal');
-const comboVal = document.getElementById('comboVal');
-const modeBadge = document.getElementById('modeBadge');
-
-const tempoBarWrap = document.getElementById('tempoBarWrap');
-const tempoFill = document.getElementById('tempoFill');
-const tempoText = document.getElementById('tempoText');
+const goalFill = document.getElementById('goalFill');
+const goalScoreText = document.getElementById('goalScoreText');
+const subGoalChip = document.getElementById('subGoalChip');
 const feverFill = document.getElementById('feverFill');
-const feverStatus = document.getElementById('feverStatus');
-
-const slotEls = [
-  document.getElementById('slot0'),
-  document.getElementById('slot1'),
-  document.getElementById('slot2')
+const feverText = document.getElementById('feverText');
+const starMarks = [
+  document.getElementById('starMark1'),
+  document.getElementById('starMark2'),
+  document.getElementById('starMark3')
 ];
-const slotCanvases = slotEls.map(el => el.querySelector('canvas'));
 
-const rotateBtn = document.getElementById('rotateBtn');
-const permuteBtn = document.getElementById('permuteBtn');
-const undoBtn = document.getElementById('undoBtn');
+const wordsBar = document.getElementById('wordsBar');
+const liveWordPill = document.getElementById('liveWordPill');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const hintBtn = document.getElementById('hintBtn');
 
 const startOverlay = document.getElementById('startOverlay');
-const pauseOverlay = document.getElementById('pauseOverlay');
-const gameOverOverlay = document.getElementById('gameOverOverlay');
+const winOverlay = document.getElementById('winOverlay');
+const failOverlay = document.getElementById('failOverlay');
+const introLevelTitle = document.getElementById('introLevelTitle');
+const introLevelDesc = document.getElementById('introLevelDesc');
+
+const winTitle = document.getElementById('winTitle');
+const winStarsEl = document.getElementById('winStars');
+const winScore = document.getElementById('winScore');
+const winBonus = document.getElementById('winBonus');
+const winBestWord = document.getElementById('winBestWord');
+
+const failScore = document.getElementById('failScore');
+const failGoalInfo = document.getElementById('failGoalInfo');
+
+const levelsModal = document.getElementById('levelsModal');
+const levelsGrid = document.getElementById('levelsGrid');
 const helpModal = document.getElementById('helpModal');
-
-const finalScore = document.getElementById('finalScore');
-const finalWords = document.getElementById('finalWords');
-const finalBestWord = document.getElementById('finalBestWord');
-
-const renderer = new Renderer(gameCanvas, GRID_SIZE);
-const gen = new PieceGenerator();
-
-const DIFFICULTY_LABELS = {
-  1: '1 — Facile : beaucoup de jetons 1–2 cases, jokers fréquents, lettres simples',
-  2: '2 — Cool : bon mix de jetons 1–2 cases, jokers généreux, consonnes courantes',
-  3: '3 — Normal : équilibré (barres 2/3, formes en L, jokers & lettres standards)',
-  4: '4 — Difficile : surtout barres de 3 & L, peu de jokers, lettres plus rares',
-  5: '5 — Expert : quasi uniquement barres de 3 & L, jokers très rares, lettres rares'
-};
-
-const DEFAULT_SETTINGS = {
-  difficulty: 3,
-  allowReverse: false,
-  tempoSec: 60,
-  minLen: 4,
-  showWordPreview: true,
-  enableSpecials: true
-};
-
-function loadSettings() {
-  try {
-    const raw = localStorage.getItem('motris_settings');
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-  } catch { }
-  return { ...DEFAULT_SETTINGS };
-}
-
-function saveSettings(s) {
-  try {
-    localStorage.setItem('motris_settings', JSON.stringify(s));
-  } catch { }
-}
-
-const initialSettings = loadSettings();
-
-const state = {
-  mode: 'arcade', // 'arcade' | 'zen'
-  phase: 'MENU',  // 'MENU' | 'PLAYING' | 'CLEARING' | 'PAUSED' | 'GAMEOVER'
-  settings: initialSettings,
-  grid: createEmptyGrid(),
-  bonusMap: new Map(), // "r,c" -> 2 | 3
-
-  tray: [null, null, null],
-  selectedSlot: 0,
-
-  score: 0,
-  bestScore: Number(localStorage.getItem('motris8_best') || 0),
-  wordsCount: 0,
-  bestWord: '',
-  bestWordPts: 0,
-  combo: 0,
-  level: 1,
-
-  tempoMax: initialSettings.tempoSec * 1000,
-  tempoRemaining: initialSettings.tempoSec * 1000,
-
-  fever: 0,
-  feverActive: false,
-  feverEndTime: 0,
-
-  hoverPreview: null, // { piece, row, col, valid, matchedCells, foundWords }
-  clearingSet: null,
-  clearingStart: 0,
-  clearingProgress: 0,
-
-  validatedWords: [],
-  undoSnapshot: null,
-
-  lastTime: 0
-};
-
-bestVal.textContent = state.bestScore.toLocaleString('fr-FR');
-
-function createEmptyGrid() {
-  return Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
-}
-
-function getEmptyCells() {
-  const res = [];
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      if (!state.grid[r][c]) res.push([r, c]);
-    }
-  }
-  return res;
-}
-
-function spawnBonusCells(count = 4) {
-  const empty = getEmptyCells().filter(([r, c]) => !state.bonusMap.has(`${r},${c}`));
-  for (let i = 0; i < count && empty.length > 0; i++) {
-    const idx = Math.floor(Math.random() * empty.length);
-    const [r, c] = empty.splice(idx, 1)[0];
-    state.bonusMap.set(`${r},${c}`, Math.random() < 0.3 ? 3 : 2);
-  }
-}
-
-function spawnSpecialToken(type = null) {
-  const empty = getEmptyCells();
-  if (empty.length === 0) return;
-  const [r, c] = empty[Math.floor(Math.random() * empty.length)];
-  const letter = type || (Math.random() < 0.55 ? '💣' : '⚡');
-  state.grid[r][c] = { letter, spawnAnim: 0 };
-}
-
-function seedStartingBoard() {
-  state.grid = createEmptyGrid();
-  state.bonusMap = new Map();
-
-  // 4 cases multiplicateurs ×2 / ×3
-  spawnBonusCells(4);
-
-  // 6 lettres de départ espacées autour du centre pour démarrer tout de suite des mots
-  const centerCoords = [
-    [2, 2], [2, 5], [3, 3], [4, 4], [5, 2], [5, 5], [3, 5], [4, 2]
-  ];
-  for (let i = centerCoords.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [centerCoords[i], centerCoords[j]] = [centerCoords[j], centerCoords[i]];
-  }
-  for (let i = 0; i < 6; i++) {
-    const [r, c] = centerCoords[i];
-    state.grid[r][c] = { letter: gen.randomStartingLetter(), spawnAnim: 0 };
-  }
-
-  // 1 Bombe 💣 et 1 Éclair ⚡ déjà placés sur le plateau (si activés)
-  if (state.settings.enableSpecials) {
-    spawnSpecialToken('💣');
-    spawnSpecialToken('⚡');
-  }
-}
-
-function getWordOptions() {
-  return {
-    minLen: state.settings.minLen,
-    allowReverse: state.settings.allowReverse
-  };
-}
-
-function refillTraySlot(idx) {
-  state.tray[idx] = gen.generatePiece(state.settings.difficulty, state.feverActive);
-  renderTray();
-}
-
-function renderTray() {
-  for (let i = 0; i < 3; i++) {
-    const el = slotEls[i];
-    el.classList.toggle('selected', i === state.selectedSlot);
-    renderer.renderPieceToCanvas(slotCanvases[i], state.tray[i], state.feverActive, 30);
-  }
-}
-
-function getTempoDuration() {
-  const baseMs = state.settings.tempoSec * 1000;
-  const minMs = Math.max(8000, Math.round(baseMs * 0.5));
-  return Math.max(minMs, baseMs - (state.level - 1) * Math.round(baseMs * 0.05));
-}
-
-function resetTempo() {
-  state.tempoMax = getTempoDuration();
-  state.tempoRemaining = state.tempoMax;
-}
-
-function startGame() {
-  sound.init();
-  seedStartingBoard();
-  state.score = 0;
-  state.wordsCount = 0;
-  state.bestWord = '';
-  state.bestWordPts = 0;
-  state.combo = 0;
-  state.level = 1;
-  state.fever = 0;
-  state.feverActive = false;
-  state.hoverPreview = null;
-  state.clearingSet = null;
-  state.selectedSlot = 0;
-  state.validatedWords = [];
-  state.undoSnapshot = null;
-  if (undoBtn) undoBtn.disabled = true;
-  state.phase = 'PLAYING';
-
-  resetTempo();
-  tempoBarWrap.classList.toggle('hidden', state.mode === 'zen');
-  boardFrame.classList.remove('fever-active');
-  modeBadge.textContent = state.mode === 'arcade' ? 'ARCADE' : 'ZEN';
-  if (wordsBar) {
-    wordsBar.innerHTML = '<span class="mword-empty">Mots validés (4+ lettres) — clique ou survole pour la définition…</span>';
-  }
-  hideWordDefinition();
-
-  for (let i = 0; i < 3; i++) refillTraySlot(i);
-
-  updateHUD();
-  hideAllOverlays();
-  renderer.resize();
-}
-
-function hideAllOverlays() {
-  startOverlay.classList.remove('active');
-  pauseOverlay.classList.remove('active');
-  gameOverOverlay.classList.remove('active');
-}
-
-function triggerGameOver() {
-  state.phase = 'GAMEOVER';
-  sound.gameOver();
-
-  if (state.score > state.bestScore) {
-    state.bestScore = state.score;
-    localStorage.setItem('motris8_best', String(state.bestScore));
-    bestVal.textContent = state.bestScore.toLocaleString('fr-FR');
-  }
-
-  finalScore.textContent = state.score.toLocaleString('fr-FR');
-  finalWords.textContent = String(state.wordsCount);
-  finalBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
-  gameOverOverlay.classList.add('active');
-}
-
-function updateHUD() {
-  scoreVal.textContent = state.score.toLocaleString('fr-FR');
-  comboVal.textContent = state.combo > 1 ? `×${state.combo}` : '×1';
-  comboVal.classList.toggle('hot', state.combo > 1);
-
-  const pct = Math.min(100, Math.round(state.fever));
-  feverFill.style.width = `${pct}%`;
-  feverStatus.textContent = state.feverActive ? 'FLUO ×3' : `${pct}%`;
-
-  if (state.mode === 'arcade') {
-    const tPct = Math.max(0, (state.tempoRemaining / state.tempoMax) * 100);
-    tempoFill.style.width = `${tPct}%`;
-    tempoFill.classList.toggle('danger', tPct < 28);
-    tempoText.textContent = `${Math.ceil(state.tempoRemaining / 1000)}s`;
-  }
-}
 
 const defPopover = document.getElementById('defPopover');
 const defPopWord = document.getElementById('defPopWord');
 const defPopPos = document.getElementById('defPopPos');
 const defPopText = document.getElementById('defPopText');
-const wordsBar = document.getElementById('wordsBar');
-let defHideTimer = null;
 
+const renderer = new Renderer(gameCanvas, GRID_SIZE);
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        highestUnlocked: parsed.highestUnlocked || 1,
+        stars: parsed.stars || {},
+        bestScores: parsed.bestScores || {}
+      };
+    }
+  } catch {}
+  return { highestUnlocked: 1, stars: {}, bestScores: {} };
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch {}
+}
+
+const progress = loadProgress();
+
+const state = {
+  phase: 'MENU', // 'MENU' | 'PLAYING' | 'CLEARING' | 'WIN' | 'FAIL'
+  levelNum: progress.highestUnlocked || 1,
+  levelCfg: getLevelConfig(progress.highestUnlocked || 1),
+  grid: [],
+
+  score: 0,
+  movesLeft: 12,
+  combo: 0,
+  fever: 0,
+  feverMovesLeft: 0,
+  feverActive: false,
+
+  long4Count: 0,
+  long5Count: 0,
+  iceTotal: 0,
+  iceBroken: 0,
+
+  shufflesLeft: 2,
+  hintsLeft: 2,
+  bestWord: '',
+  bestWordPts: 0,
+  validatedWords: [],
+
+  isTracing: false,
+  tracePath: [],
+  traceValid: false,
+  hintPath: null,
+  hintTimer: null,
+
+  clearingSet: null,
+  forgedCell: null, // { r, c, power }
+  clearingStart: 0,
+  clearingProgress: 0,
+  lastTime: 0
+};
+
+// --- Génération de plateau 6×6 ---
+function createCell(r, letter, opts = {}) {
+  return {
+    letter,
+    mult: opts.mult || 1,
+    power: opts.power || null,
+    frozen: Boolean(opts.frozen),
+    y: opts.startY !== undefined ? opts.startY : r,
+    vy: 0,
+    scale: opts.scale !== undefined ? opts.scale : 1
+  };
+}
+
+function buildLevelGrid(cfg) {
+  const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      grid[r][c] = createCell(r, pickFrenchLetter(grid), { startY: -1.5 - (GRID_SIZE - 1 - r) * 0.45 });
+    }
+  }
+
+  const coords = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      coords.push([r, c]);
+    }
+  }
+  const shuffleCoords = () => {
+    for (let i = coords.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [coords[i], coords[j]] = [coords[j], coords[i]];
+    }
+  };
+  shuffleCoords();
+
+  let idx = 0;
+  // Multiplicateurs ×2 / ×3
+  for (let i = 0; i < (cfg.multCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].mult = Math.random() < 0.28 ? 3 : 2;
+  }
+  // Tuiles gelées ❄️
+  for (let i = 0; i < (cfg.iceCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].frozen = true;
+  }
+  // Bombes et éclairs initiaux
+  for (let i = 0; i < (cfg.preBombs || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].power = 'bomb';
+  }
+  for (let i = 0; i < (cfg.preLightnings || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].power = 'lightning';
+  }
+
+  return grid;
+}
+
+function ensurePlayableGrid() {
+  let hint = findHintWord(state.grid, 3);
+  let tries = 0;
+  while (!hint && tries < 6) {
+    shuffleGridLetters(true);
+    hint = findHintWord(state.grid, 3);
+    tries++;
+  }
+}
+
+function shuffleGridLetters(silent = false) {
+  const letters = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (state.grid[r][c]) letters.push(state.grid[r][c].letter);
+    }
+  }
+  for (let i = letters.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [letters[i], letters[j]] = [letters[j], letters[i]];
+  }
+  let k = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (state.grid[r][c]) {
+        state.grid[r][c].letter = letters[k++];
+        state.grid[r][c].scale = 0.5;
+      }
+    }
+  }
+  if (!silent) {
+    sound.shuffle();
+    renderer.spawnPopup('🔀 MÉLANGÉ !', 2.5, 2.5, '#00f5ff', 1.1);
+  }
+}
+
+// --- Démarrage de niveau ---
+function updateIntroOverlay() {
+  const cfg = getLevelConfig(state.levelNum);
+  introLevelTitle.textContent = `Niveau ${cfg.level} — ${cfg.title}`;
+  const parts = [`Objectif : ${cfg.targetScore.toLocaleString('fr-FR')} pts en ${cfg.moves} coups`];
+  if (cfg.goalType === 'ice') parts.push(`Brise ${cfg.goalCount} glaces ❄️`);
+  else if (cfg.goalType === 'long4') parts.push(`Forme ${cfg.goalCount} mots de 4+ lettres`);
+  else if (cfg.goalType === 'long5') parts.push(`Forme ${cfg.goalCount} mots de 5+ lettres`);
+  introLevelDesc.textContent = parts.join(' • ');
+}
+
+function startLevel(levelNum) {
+  sound.init();
+  const cfg = getLevelConfig(levelNum);
+  state.levelNum = cfg.level;
+  state.levelCfg = cfg;
+  state.phase = 'PLAYING';
+
+  state.score = 0;
+  state.movesLeft = cfg.moves;
+  state.combo = 0;
+  state.fever = 0;
+  state.feverMovesLeft = 0;
+  state.feverActive = false;
+
+  state.long4Count = 0;
+  state.long5Count = 0;
+  state.iceTotal = cfg.iceCount || 0;
+  state.iceBroken = 0;
+
+  state.shufflesLeft = 2;
+  state.hintsLeft = 2;
+  state.bestWord = '';
+  state.bestWordPts = 0;
+  state.validatedWords = [];
+
+  state.isTracing = false;
+  state.tracePath = [];
+  state.traceValid = false;
+  clearHint();
+  state.clearingSet = null;
+  state.forgedCell = null;
+
+  state.grid = buildLevelGrid(cfg);
+  ensurePlayableGrid();
+
+  boardFrame.classList.remove('fever-active');
+  hideAllOverlays();
+  renderWordsBar();
+  updateLivePill();
+  updateHUD();
+  renderer.resize();
+}
+
+function hideAllOverlays() {
+  startOverlay.classList.remove('active');
+  winOverlay.classList.remove('active');
+  failOverlay.classList.remove('active');
+}
+
+function countRemainingIce() {
+  let left = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (state.grid[r][c]?.frozen) left++;
+    }
+  }
+  return left;
+}
+
+function isSubGoalComplete() {
+  const cfg = state.levelCfg;
+  if (cfg.goalType === 'ice') return countRemainingIce() === 0;
+  if (cfg.goalType === 'long4') return state.long4Count >= cfg.goalCount;
+  if (cfg.goalType === 'long5') return state.long5Count >= cfg.goalCount;
+  return true;
+}
+
+function isLevelWon() {
+  return state.score >= state.levelCfg.targetScore && isSubGoalComplete();
+}
+
+function updateHUD() {
+  const cfg = state.levelCfg;
+  levelBadge.textContent = `NIV. ${cfg.level}`;
+  movesVal.textContent = String(state.movesLeft);
+  movesVal.classList.toggle('low', state.movesLeft <= 3);
+  scoreVal.textContent = state.score.toLocaleString('fr-FR');
+
+  // Barre d'objectif & étoiles (échelle sur star3)
+  const pct = Math.min(100, Math.round((state.score / cfg.star3) * 100));
+  goalFill.style.width = `${pct}%`;
+  goalScoreText.textContent = `${state.score.toLocaleString('fr-FR')} / ${cfg.targetScore.toLocaleString('fr-FR')}`;
+
+  const thresholds = [cfg.targetScore, cfg.star2, cfg.star3];
+  thresholds.forEach((th, i) => {
+    const leftPct = Math.min(96, Math.max(12, Math.round((th / cfg.star3) * 100)));
+    if (starMarks[i]) {
+      starMarks[i].style.left = `${leftPct}%`;
+      starMarks[i].classList.toggle('lit', state.score >= th);
+    }
+  });
+
+  // Objectif secondaire
+  if (cfg.goalType === 'ice') {
+    const done = state.iceTotal - countRemainingIce();
+    subGoalChip.style.display = 'inline-flex';
+    subGoalChip.textContent = `❄️ ${done}/${state.iceTotal}`;
+    subGoalChip.classList.toggle('done', done >= state.iceTotal);
+  } else if (cfg.goalType === 'long4') {
+    subGoalChip.style.display = 'inline-flex';
+    subGoalChip.textContent = `4+ let. ${Math.min(state.long4Count, cfg.goalCount)}/${cfg.goalCount}`;
+    subGoalChip.classList.toggle('done', state.long4Count >= cfg.goalCount);
+  } else if (cfg.goalType === 'long5') {
+    subGoalChip.style.display = 'inline-flex';
+    subGoalChip.textContent = `5+ let. ${Math.min(state.long5Count, cfg.goalCount)}/${cfg.goalCount}`;
+    subGoalChip.classList.toggle('done', state.long5Count >= cfg.goalCount);
+  } else {
+    subGoalChip.style.display = 'none';
+  }
+
+  // Fièvre Fluo
+  const fPct = state.feverActive ? Math.round((state.feverMovesLeft / 3) * 100) : Math.min(100, Math.round(state.fever));
+  feverFill.style.width = `${fPct}%`;
+  feverText.textContent = state.feverActive ? `×2 (${state.feverMovesLeft})` : `${fPct}%`;
+
+  // Boutons outils
+  shuffleBtn.textContent = `🔀 Mélanger (${state.shufflesLeft})`;
+  shuffleBtn.disabled = state.shufflesLeft <= 0 || state.phase !== 'PLAYING';
+  hintBtn.textContent = `💡 Indice (${state.hintsLeft})`;
+  hintBtn.disabled = state.hintsLeft <= 0 || state.phase !== 'PLAYING';
+}
+
+// --- Pilule mot en direct ---
+function getTracedWord() {
+  return state.tracePath.map(([r, c]) => state.grid[r][c]?.letter || '').join('');
+}
+
+function updateLivePill(invalidShake = false) {
+  if (invalidShake) {
+    liveWordPill.classList.remove('valid', 'invalid');
+    void liveWordPill.offsetWidth;
+    liveWordPill.classList.add('invalid');
+    return;
+  }
+  liveWordPill.classList.remove('invalid');
+
+  if (state.tracePath.length === 0) {
+    liveWordPill.classList.remove('valid', 'active');
+    liveWordPill.innerHTML = `<span class="live-hint">Glisse sur 3+ lettres voisines pour former un mot</span>`;
+    return;
+  }
+
+  const word = getTracedWord();
+  const valid = isValidWord(word);
+  state.traceValid = valid;
+  liveWordPill.classList.add('active');
+  liveWordPill.classList.toggle('valid', valid);
+
+  if (valid) {
+    const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
+    const { points } = scoreTrace(cells, state.feverActive, state.combo + (word.length >= 4 ? 1 : 0));
+    const powerTag = word.length >= 7 ? ' 🌈' : word.length === 6 ? ' ⚡' : word.length === 5 ? ' 💣' : '';
+    liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
+  } else {
+    liveWordPill.innerHTML = `<span class="live-word">${word}</span>`;
+  }
+}
+
+// --- Définitions Wiktionnaire & Bandeau mots validés ---
 function positionDefPopover(anchorEl) {
   const rect = anchorEl.getBoundingClientRect();
   const popW = Math.min(280, window.innerWidth - 20);
   const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
   const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
-
   defPopover.style.left = `${left}px`;
   defPopover.style.top = `${top}px`;
 }
@@ -318,12 +411,12 @@ async function showWordDefinition(word, anchorEl, autoHideMs = 0) {
     defPopText.textContent = def.text;
     positionDefPopover(anchorEl);
   }
-
   if (autoHideMs > 0) {
     defHideTimer = setTimeout(hideWordDefinition, autoHideMs);
   }
 }
 
+let defHideTimer = null;
 function hideWordDefinition() {
   clearTimeout(defHideTimer);
   defPopover.classList.remove('visible');
@@ -336,18 +429,16 @@ window.addEventListener('pointerdown', (e) => {
 });
 
 function renderWordsBar() {
-  if (!wordsBar) return;
   if (state.validatedWords.length === 0) {
-    wordsBar.innerHTML = '<span class="mword-empty">Mots validés (4+ lettres) — clique ou survole pour la définition…</span>';
+    wordsBar.innerHTML = '<span class="mword-empty">Mots validés — clique ou survole pour la définition…</span>';
     return;
   }
   wordsBar.innerHTML = '';
   for (const entry of state.validatedWords) {
     const chip = document.createElement('button');
     chip.className = 'mword-chip';
-    const mult = entry.cellMult > 1 ? ` ×${entry.cellMult}` : '';
+    const mult = entry.mult > 1 ? ` ×${entry.mult}` : '';
     chip.innerHTML = `${entry.word}${mult} <span>ⓘ</span>`;
-
     chip.addEventListener('mouseenter', () => showWordDefinition(entry.word, chip));
     chip.addEventListener('mouseleave', hideWordDefinition);
     chip.addEventListener('click', (e) => {
@@ -358,207 +449,262 @@ function renderWordsBar() {
   }
 }
 
-function addWordToFeed(entry) {
-  // Précharger la définition en arrière-plan (instantané au survol / tap !)
-  fetchDefinition(entry.word);
-  state.validatedWords.unshift({ word: entry.word, cellMult: entry.cellMult });
+function addValidatedWord(word, pts, mult) {
+  fetchDefinition(word);
+  state.validatedWords.unshift({ word, pts, mult });
   if (state.validatedWords.length > 10) state.validatedWords.pop();
   renderWordsBar();
 }
 
-function saveUndoSnapshot() {
-  state.undoSnapshot = {
-    grid: state.grid.map(row => row.map(cell => (cell ? { letter: cell.letter, spawnAnim: 1 } : null))),
-    bonusMap: new Map(state.bonusMap),
-    tray: state.tray.map(p => (p ? { type: p.type, blocks: p.blocks.map(b => ({ ...b })) } : null)),
-    selectedSlot: state.selectedSlot,
-    score: state.score,
-    wordsCount: state.wordsCount,
-    bestWord: state.bestWord,
-    bestWordPts: state.bestWordPts,
-    combo: state.combo,
-    level: state.level,
-    fever: state.fever,
-    feverActive: state.feverActive,
-    feverEndTime: state.feverEndTime,
-    validatedWords: state.validatedWords.map(w => ({ ...w }))
-  };
-  if (undoBtn) undoBtn.disabled = false;
+// --- Tracé tactile & souris sur la grille 6×6 ---
+function getCellFromPointer(clientX, clientY, requireTightHitbox = false) {
+  const rect = gameCanvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+
+  const cs = rect.width / GRID_SIZE;
+  const c = Math.floor(x / cs);
+  const r = Math.floor(y / cs);
+  if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return null;
+
+  if (requireTightHitbox) {
+    const cx = (c + 0.5) * cs;
+    const cy = (r + 0.5) * cs;
+    if (Math.hypot(x - cx, y - cy) > cs * 0.42) return null;
+  }
+  return [r, c];
 }
 
-function undoLastMove() {
-  if (!state.undoSnapshot || (state.phase !== 'PLAYING' && state.phase !== 'CLEARING')) return;
-  const snap = state.undoSnapshot;
-  state.undoSnapshot = null;
-
-  state.grid = snap.grid;
-  state.bonusMap = snap.bonusMap;
-  state.tray = snap.tray;
-  state.selectedSlot = snap.selectedSlot;
-  state.score = snap.score;
-  state.wordsCount = snap.wordsCount;
-  state.bestWord = snap.bestWord;
-  state.bestWordPts = snap.bestWordPts;
-  state.combo = snap.combo;
-  state.level = snap.level;
-  state.fever = snap.fever;
-  state.feverActive = snap.feverActive;
-  state.feverEndTime = snap.feverEndTime;
-  state.validatedWords = snap.validatedWords;
-
-  state.clearingSet = null;
-  state.hoverPreview = null;
-  state.phase = 'PLAYING';
-
-  boardFrame.classList.toggle('fever-active', state.feverActive);
-  if (undoBtn) undoBtn.disabled = true;
-
-  resetTempo();
-  renderTray();
-  renderWordsBar();
-  updateHUD();
-  sound.permute();
-  renderer.spawnPopup('↩ COUP ANNULÉ', 3.5, GRID_SIZE / 2, '#ff80ff', 1.1);
+function clearHint() {
+  clearTimeout(state.hintTimer);
+  state.hintPath = null;
 }
 
-// Vérifie si au moins une des 3 pièces peut encore tenir sur la grille (avec ou sans rotation)
-function hasAnyValidMove() {
-  for (const piece of state.tray) {
-    if (!piece) continue;
-    const testPiece = { type: piece.type, blocks: piece.blocks.map(b => ({ ...b })) };
-    for (let rot = 0; rot < 4; rot++) {
-      for (let r = 0; r < GRID_SIZE; r++) {
-        for (let c = 0; c < GRID_SIZE; c++) {
-          if (canPlacePiece(state.grid, testPiece, r, c)) return true;
+gameCanvas.addEventListener('pointerdown', (e) => {
+  if (state.phase !== 'PLAYING') return;
+  sound.init();
+  const hit = getCellFromPointer(e.clientX, e.clientY, false);
+  if (!hit) return;
+
+  const [r, c] = hit;
+  if (!state.grid[r][c]) return;
+
+  e.preventDefault();
+  clearHint();
+  state.isTracing = true;
+  state.tracePath = [[r, c]];
+  gameCanvas.setPointerCapture?.(e.pointerId);
+  sound.selectLetter(0);
+  updateLivePill();
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!state.isTracing || state.phase !== 'PLAYING') return;
+  const hit = getCellFromPointer(e.clientX, e.clientY, true);
+  if (!hit) return;
+
+  const [r, c] = hit;
+  const path = state.tracePath;
+  const len = path.length;
+  if (len === 0) return;
+
+  const [lastR, lastC] = path[len - 1];
+  if (r === lastR && c === lastC) return;
+
+  // Retour arrière sur l'avant-dernière tuile
+  if (len >= 2) {
+    const [prevR, prevC] = path[len - 2];
+    if (r === prevR && c === prevC) {
+      path.pop();
+      sound.backtrack();
+      updateLivePill();
+      return;
+    }
+  }
+
+  // Adjacente (8 directions) et pas déjà dans le tracé
+  if (Math.abs(r - lastR) <= 1 && Math.abs(c - lastC) <= 1) {
+    const already = path.some(([pr, pc]) => pr === r && pc === c);
+    if (!already && path.length < 8 && state.grid[r][c]) {
+      path.push([r, c]);
+      sound.selectLetter(path.length - 1);
+      updateLivePill();
+    }
+  }
+});
+
+function handleTraceRelease() {
+  if (!state.isTracing) return;
+  state.isTracing = false;
+
+  if (state.phase !== 'PLAYING' || state.tracePath.length === 0) {
+    state.tracePath = [];
+    updateLivePill();
+    return;
+  }
+
+  const word = getTracedWord();
+  if (!isValidWord(word)) {
+    if (state.tracePath.length >= 2) {
+      sound.invalid();
+      updateLivePill(true);
+    } else {
+      updateLivePill();
+    }
+    state.tracePath = [];
+    state.traceValid = false;
+    return;
+  }
+
+  submitValidWord(word, [...state.tracePath]);
+}
+
+window.addEventListener('pointerup', handleTraceRelease);
+window.addEventListener('pointercancel', handleTraceRelease);
+
+// --- Validation d'un mot, explosions & forge de bonus ---
+function submitValidWord(word, path) {
+  state.tracePath = [];
+  state.traceValid = false;
+  state.movesLeft = Math.max(0, state.movesLeft - 1);
+
+  // Combo & compteurs mots longs
+  if (word.length >= 4) {
+    state.combo++;
+    state.long4Count++;
+  } else {
+    state.combo = 1;
+  }
+  if (word.length >= 5) state.long5Count++;
+
+  // Score
+  const cells = path.map(([r, c]) => state.grid[r][c]);
+  const { points, tileMult } = scoreTrace(cells, state.feverActive, state.combo);
+  state.score += points;
+
+  if (points > state.bestWordPts) {
+    state.bestWordPts = points;
+    state.bestWord = word;
+  }
+  addValidatedWord(word, points, tileMult);
+
+  // Gestion Fièvre Fluo
+  if (state.feverActive) {
+    state.feverMovesLeft--;
+    if (state.feverMovesLeft <= 0) {
+      state.feverActive = false;
+      state.fever = 0;
+      boardFrame.classList.remove('fever-active');
+    }
+  } else if (word.length >= 4) {
+    const gain = word.length >= 6 ? 55 : word.length === 5 ? 42 : 30;
+    state.fever = Math.min(100, state.fever + gain);
+    if (state.fever >= 100) {
+      state.feverActive = true;
+      state.feverMovesLeft = 3;
+      boardFrame.classList.add('fever-active');
+      sound.fever();
+      renderer.spawnPopup('🔥 FIÈVRE ×2 !', 1.8, 2.5, '#ff2aff', 1.3);
+    }
+  }
+
+  // Réaction en chaîne des bonus (💣, ⚡, 🌈)
+  const clearingSet = new Set(path.map(([r, c]) => `${r},${c}`));
+  const queue = [...clearingSet];
+  const triggeredPowers = new Set();
+  let bonusPoints = 0;
+  let hasBomb = false;
+  let hasLaser = false;
+
+  while (queue.length > 0) {
+    const key = queue.pop();
+    const [r, c] = key.split(',').map(Number);
+    const cell = state.grid[r][c];
+    if (!cell || !cell.power || triggeredPowers.has(key)) continue;
+
+    triggeredPowers.add(key);
+    if (cell.power === 'bomb') {
+      hasBomb = true;
+      bonusPoints += 600;
+      renderer.spawnShockwave(r, c, '#ff2a55');
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && state.grid[nr][nc]) {
+            const nk = `${nr},${nc}`;
+            if (!clearingSet.has(nk)) {
+              clearingSet.add(nk);
+              queue.push(nk);
+            }
+          }
         }
       }
-      rotatePieceInPlace(testPiece);
-    }
-  }
-  return false;
-}
-
-// Place une pièce sur la grille à (row, col)
-function placePieceFromSlot(slotIdx, row, col, isAuto = false) {
-  const piece = state.tray[slotIdx];
-  if (!piece || !canPlacePiece(state.grid, piece, row, col)) return false;
-
-  saveUndoSnapshot();
-
-  for (const b of piece.blocks) {
-    state.grid[row + b.y][col + b.x] = {
-      letter: b.letter,
-      spawnAnim: 0
-    };
-  }
-
-  state.hoverPreview = null;
-  if (isAuto) {
-    sound.warn();
-    renderer.triggerShake(7);
-    state.combo = 0;
-  } else {
-    sound.lock();
-  }
-
-  // Recharger la pièce du slot et le tempo
-  refillTraySlot(slotIdx);
-  resetTempo();
-
-  // Vérifier les mots formés !
-  const {
-    matchedCells,
-    foundWords,
-    triggeredBombs,
-    triggeredLightnings,
-    usedBonuses
-  } = findMatches(state.grid, state.bonusMap, getWordOptions());
-
-  if (matchedCells.size > 0) {
-    state.combo++;
-    state.phase = 'CLEARING';
-    state.clearingSet = matchedCells;
-    state.clearingStart = performance.now();
-    state.clearingProgress = 0;
-
-    // Effets spéciaux Bombes & Éclairs
-    const hasBomb = triggeredBombs.length > 0;
-    const hasLight = triggeredLightnings.length > 0;
-
-    if (hasBomb) {
-      sound.bomb();
-      triggeredBombs.forEach(b => renderer.spawnShockwave(b.r, b.c, '#ff2a55'));
-    }
-    if (hasLight) {
-      sound.lightning();
-      triggeredLightnings.forEach(l => renderer.spawnLaser(l.r, l.c));
-    }
-    sound.wordClear(state.combo, hasBomb || hasLight);
-    renderer.triggerShake(hasBomb || hasLight ? 12 : state.combo > 1 ? 8 : 5);
-
-    // Consommer les cases ×2 / ×3 utilisées et en faire réapparaître de nouvelles
-    usedBonuses.forEach(k => state.bonusMap.delete(k));
-    if (usedBonuses.size > 0) spawnBonusCells(usedBonuses.size);
-
-    // Score + Popups
-    foundWords.forEach((w, idx) => {
-      const mult = (state.feverActive ? 3 : 1) * state.combo;
-      const pts = w.points * mult;
-      state.score += pts;
-      state.wordsCount++;
-
-      if (pts > state.bestWordPts) {
-        state.bestWordPts = pts;
-        state.bestWord = w.word;
+    } else if (cell.power === 'lightning') {
+      hasLaser = true;
+      bonusPoints += 800;
+      renderer.spawnLaser(r, c, true, false, '#00f5ff');
+      for (let col = 0; col < GRID_SIZE; col++) {
+        const nk = `${r},${col}`;
+        if (state.grid[r][col] && !clearingSet.has(nk)) {
+          clearingSet.add(nk);
+          queue.push(nk);
+        }
       }
-
-      addWordToFeed({ word: w.word, points: pts, cellMult: w.cellMult });
-
-      const mid = w.cells[Math.floor(w.cells.length / 2)];
-      renderer.spawnPopup(
-        `${w.word} +${pts.toLocaleString('fr-FR')}`,
-        mid[0] - idx * 0.7,
-        mid[1],
-        w.cellMult > 1 ? '#ff2aff' : '#ffea00',
-        w.cellMult > 1 ? 1.2 : 1.05
-      );
-    });
-
-    if (hasBomb) {
-      state.score += 2500 * triggeredBombs.length;
-      renderer.spawnPopup('💥 BOOM 3×3 !', triggeredBombs[0].r, triggeredBombs[0].c, '#ff2a55', 1.25);
-    }
-    if (hasLight) {
-      state.score += 3000 * triggeredLightnings.length;
-      renderer.spawnPopup('⚡ LASER !', triggeredLightnings[0].r, triggeredLightnings[0].c, '#00f5ff', 1.25);
-    }
-    if (state.combo > 1) {
-      renderer.spawnPopup(`🔥 COMBO ×${state.combo} !`, 1.5, GRID_SIZE / 2, '#00ff88', 1.3);
-    }
-
-    // Niveau & Fièvre
-    state.level = 1 + Math.floor(state.wordsCount / 6);
-    if (!state.feverActive) {
-      state.fever = Math.min(100, state.fever + foundWords.length * 22 + (state.combo - 1) * 15);
-      if (state.fever >= 100) {
-        state.feverActive = true;
-        state.feverEndTime = performance.now() + FEVER_DURATION;
-        boardFrame.classList.add('fever-active');
-        sound.fever();
-        renderer.spawnPopup('🌈 FIÈVRE FLUO ×3 !', 3.5, GRID_SIZE / 2, '#ff2aff', 1.35);
+    } else if (cell.power === 'supernova') {
+      hasLaser = true;
+      bonusPoints += 1400;
+      renderer.spawnLaser(r, c, true, true, '#ff2aff');
+      for (let i = 0; i < GRID_SIZE; i++) {
+        const rk = `${r},${i}`;
+        const ck = `${i},${c}`;
+        if (state.grid[r][i] && !clearingSet.has(rk)) { clearingSet.add(rk); queue.push(rk); }
+        if (state.grid[i][c] && !clearingSet.has(ck)) { clearingSet.add(ck); queue.push(ck); }
       }
     }
-
-    updateHUD();
-  } else {
-    // Aucun mot sur ce coup : réinitialise le combo
-    if (!isAuto) state.combo = 0;
-    updateHUD();
-    if (!hasAnyValidMove()) {
-      triggerGameOver();
-    }
   }
-  return true;
+
+  state.score += bonusPoints;
+
+  // Forge d'un nouveau bonus sur la dernière case si mot de 5+ lettres
+  let forgedCell = null;
+  if (word.length >= 5) {
+    const [lr, lc] = path[path.length - 1];
+    const power = word.length >= 7 ? 'supernova' : word.length === 6 ? 'lightning' : 'bomb';
+    forgedCell = { r: lr, c: lc, power };
+  }
+
+  // Sons & Popups
+  sound.wordClear(state.combo, word.length >= 5);
+  if (hasBomb) sound.bomb();
+  if (hasLaser) sound.lightning();
+  renderer.triggerShake(hasBomb || hasLaser ? 11 : word.length >= 5 ? 8 : 4);
+
+  const [midR, midC] = path[Math.floor(path.length / 2)];
+  renderer.spawnPopup(
+    `${word} +${(points + bonusPoints).toLocaleString('fr-FR')}`,
+    midR,
+    midC,
+    tileMult > 1 ? '#ff2aff' : '#00ff88',
+    word.length >= 5 ? 1.2 : 1.05
+  );
+  if (state.combo > 1) {
+    renderer.spawnPopup(`⚡ COMBO ×${state.combo}`, midR - 0.85, midC, '#ffea00', 1.15);
+  }
+  if (forgedCell) {
+    const icon = forgedCell.power === 'supernova' ? '🌈' : forgedCell.power === 'lightning' ? '⚡' : '💣';
+    renderer.spawnPopup(`${icon} BONUS FORGÉ !`, forgedCell.r - 0.6, forgedCell.c, '#00f5ff', 1.1);
+  }
+
+  state.phase = 'CLEARING';
+  state.clearingSet = clearingSet;
+  state.forgedCell = forgedCell;
+  state.clearingStart = performance.now();
+  state.clearingProgress = 0;
+
+  updateLivePill();
+  updateHUD();
 }
 
 function finishClearing() {
@@ -567,309 +713,210 @@ function finishClearing() {
     return;
   }
 
+  let brokeIce = false;
+  const forgedKey = state.forgedCell ? `${state.forgedCell.r},${state.forgedCell.c}` : null;
+
   for (const key of state.clearingSet) {
     const [r, c] = key.split(',').map(Number);
     const cell = state.grid[r][c];
-    if (cell) {
-      renderer.spawnParticles(r, c, cell.letter, 16);
+    if (!cell) continue;
+
+    if (cell.frozen) {
+      brokeIce = true;
+      state.iceBroken++;
+      renderer.spawnIceParticles(r, c, 14);
+    } else {
+      renderer.spawnParticles(r, c, cell.letter, 14);
+    }
+
+    if (key === forgedKey) {
+      // Conserver cette case et la transformer en tuile bonus !
+      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
+        power: state.forgedCell.power,
+        frozen: false,
+        scale: 0.35
+      });
+    } else {
       state.grid[r][c] = null;
     }
   }
+
+  if (brokeIce) sound.iceBreak();
+
   state.clearingSet = null;
+  state.forgedCell = null;
+
+  // Gravité par colonne + remplissage fluide par le haut
+  for (let c = 0; c < GRID_SIZE; c++) {
+    let writeR = GRID_SIZE - 1;
+    for (let r = GRID_SIZE - 1; r >= 0; r--) {
+      if (state.grid[r][c]) {
+        if (r !== writeR) {
+          state.grid[writeR][c] = state.grid[r][c];
+          state.grid[r][c] = null;
+        }
+        writeR--;
+      }
+    }
+    let spawnIdx = 0;
+    for (let r = writeR; r >= 0; r--) {
+      spawnIdx++;
+      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
+        startY: -0.9 - spawnIdx * 0.95
+      });
+    }
+  }
+
   state.phase = 'PLAYING';
+  ensurePlayableGrid();
+  updateHUD();
 
-  // Tous les 3 mots validés, un nouveau jeton spécial (💣 ou ⚡) apparaît si activé et s'il reste assez de place
-  if (state.settings.enableSpecials && state.wordsCount > 0 && state.wordsCount % 3 === 0 && getEmptyCells().length >= 12) {
-    spawnSpecialToken();
-  }
-
-  if (!hasAnyValidMove()) {
-    triggerGameOver();
+  // Vérification victoire / défaite
+  if (isLevelWon()) {
+    triggerLevelWin();
+  } else if (state.movesLeft <= 0) {
+    triggerLevelFail();
   }
 }
 
-// Auto-placement quand le chrono Tempo atteint 0 en mode Arcade :
-// 1. Si le joueur survole une position valide, on pose le jeton exactement là.
-// 2. Sinon on cherche une autre place libre pour CE jeton.
-// 3. Si ce jeton n'a aucune place dans la grille : la partie est finie !
-function autoPlaceOnTimeout() {
-  const activeDragSlot = drag.active ? drag.slotIdx : state.selectedSlot;
-  if (drag.active) {
-    slotEls[drag.slotIdx]?.classList.remove('dragging');
-    dragGhost.classList.remove('visible');
-    drag.active = false;
-    drag.moved = false;
-  }
+function triggerLevelWin() {
+  state.phase = 'WIN';
+  sound.levelWin();
 
-  const piece = state.tray[activeDragSlot];
-  if (!piece) {
-    triggerGameOver();
-    return;
-  }
+  const cfg = state.levelCfg;
+  const moveBonus = state.movesLeft * 300;
+  state.score += moveBonus;
+  updateHUD();
 
-  // 1. Poser là où le jeton est actuellement placé/survolé si c'est valide
-  if (state.hoverPreview && state.hoverPreview.valid && state.hoverPreview.row !== null) {
-    const { row, col } = state.hoverPreview;
-    renderer.spawnPopup('⏱️ POSÉ !', row, col, '#ffea00', 1.1);
-    placePieceFromSlot(activeDragSlot, row, col, true);
-    return;
-  }
+  const stars = state.score >= cfg.star3 ? 3 : state.score >= cfg.star2 ? 2 : 1;
 
-  // 2. Sinon chercher un autre emplacement libre pour CE jeton uniquement
-  for (let rot = 0; rot < 4; rot++) {
-    const validSpots = [];
-    for (let r = 0; r < GRID_SIZE; r++) {
-      for (let c = 0; c < GRID_SIZE; c++) {
-        if (canPlacePiece(state.grid, piece, r, c)) validSpots.push([r, c]);
-      }
-    }
-    if (validSpots.length > 0) {
-      const [r, c] = validSpots[Math.floor(Math.random() * validSpots.length)];
-      renderer.spawnPopup('⏱️ TEMPS ÉCOULÉ !', r, c, '#ff2a55', 1.1);
-      placePieceFromSlot(activeDragSlot, r, c, true);
-      return;
-    }
-    rotatePieceInPlace(piece);
+  // Sauvegarde progression
+  if (cfg.level >= progress.highestUnlocked) {
+    progress.highestUnlocked = cfg.level + 1;
   }
+  progress.stars[cfg.level] = Math.max(progress.stars[cfg.level] || 0, stars);
+  progress.bestScores[cfg.level] = Math.max(progress.bestScores[cfg.level] || 0, state.score);
+  saveProgress();
 
-  // 3. Ce jeton n'a aucune place dans la grille : partie terminée !
-  triggerGameOver();
+  winTitle.textContent = `NIVEAU ${cfg.level} RÉUSSI !`;
+  winStarsEl.innerHTML = [1, 2, 3]
+    .map(i => `<span class="win-star ${i <= stars ? 'lit' : ''}">★</span>`)
+    .join('');
+  winScore.textContent = state.score.toLocaleString('fr-FR');
+  winBonus.textContent = `+${moveBonus.toLocaleString('fr-FR')} (${state.movesLeft} coups)`;
+  winBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
+  winOverlay.classList.add('active');
 }
 
-// --- Actions Tourner & Permuter ---
-function rotateSelected() {
-  if (state.phase !== 'PLAYING') return;
-  const p = state.tray[state.selectedSlot];
-  if (!p) return;
-  rotatePieceInPlace(p);
-  sound.rotate();
-  renderTray();
-}
+function triggerLevelFail() {
+  state.phase = 'FAIL';
+  sound.gameOver();
 
-function permuteSelected() {
-  if (state.phase !== 'PLAYING') return;
-  const p = state.tray[state.selectedSlot];
-  if (!p) return;
-  permutePieceLetters(p);
-  sound.permute();
-  renderTray();
-}
-
-rotateBtn.addEventListener('click', rotateSelected);
-permuteBtn.addEventListener('click', permuteSelected);
-undoBtn?.addEventListener('click', undoLastMove);
-
-// --- Drag & Drop (Souris & Tactile) + Tap-to-place ---
-const drag = {
-  active: false,
-  moved: false,
-  slotIdx: -1,
-  startX: 0,
-  startY: 0,
-  isTouch: false
-};
-
-function getGridCoordsFromClient(clientX, clientY, piece, isTouch) {
-  const rect = gameCanvas.getBoundingClientRect();
-  const offsetY = isTouch ? -64 : 0; // Décalage vers le haut au doigt pour ne pas masquer la pièce !
-  const x = clientX - rect.left;
-  const y = (clientY + offsetY) - rect.top;
-
-  if (x < -24 || y < -24 || x > rect.width + 24 || y > rect.height + 24) {
-    return null;
-  }
-
-  const cs = rect.width / GRID_SIZE;
-  const { w, h } = getPieceDimensions(piece);
-  const col = Math.round((x / cs) - w / 2);
-  const row = Math.round((y / cs) - h / 2);
-  return { row, col };
-}
-
-function updateDragGhostPosition(clientX, clientY, isTouch) {
-  const offsetY = isTouch ? -64 : 0;
-  dragGhost.style.left = `${clientX}px`;
-  dragGhost.style.top = `${clientY + offsetY}px`;
-}
-
-slotEls.forEach((el, idx) => {
-  el.addEventListener('pointerdown', (e) => {
-    if (state.phase !== 'PLAYING') return;
-    const piece = state.tray[idx];
-    if (!piece) return;
-
-    e.preventDefault();
-    state.selectedSlot = idx;
-    renderTray();
-
-    drag.active = true;
-    drag.moved = false;
-    drag.slotIdx = idx;
-    drag.startX = e.clientX;
-    drag.startY = e.clientY;
-    drag.isTouch = e.pointerType === 'touch';
-
-    el.setPointerCapture?.(e.pointerId);
-  });
-});
-
-window.addEventListener('pointermove', (e) => {
-  if (!drag.active || state.phase !== 'PLAYING') return;
-  const piece = state.tray[drag.slotIdx];
-  if (!piece) return;
-
-  const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
-  if (!drag.moved && dist > 8) {
-    drag.moved = true;
-    slotEls[drag.slotIdx].classList.add('dragging');
-    dragGhost.classList.add('visible');
-    renderer.renderPieceToCanvas(dragGhost, piece, state.feverActive, 38);
-  }
-
-  if (drag.moved) {
-    updateDragGhostPosition(e.clientX, e.clientY, drag.isTouch);
-    const pos = getGridCoordsFromClient(e.clientX, e.clientY, piece, drag.isTouch);
-    if (pos) {
-      const preview = previewPlacement(state.grid, state.bonusMap, piece, pos.row, pos.col, getWordOptions());
-      state.hoverPreview = { piece, row: pos.row, col: pos.col, ...preview };
-    } else {
-      state.hoverPreview = null;
-    }
-  }
-});
-
-window.addEventListener('pointerup', (e) => {
-  if (!drag.active) return;
-  const slotIdx = drag.slotIdx;
-  const wasMoved = drag.moved;
-  const isTouch = drag.isTouch;
-
-  drag.active = false;
-  drag.moved = false;
-  slotEls[slotIdx]?.classList.remove('dragging');
-  dragGhost.classList.remove('visible');
-
-  if (wasMoved && state.phase === 'PLAYING') {
-    const piece = state.tray[slotIdx];
-    const pos = getGridCoordsFromClient(e.clientX, e.clientY, piece, isTouch);
-    if (pos && canPlacePiece(state.grid, piece, pos.row, pos.col)) {
-      placePieceFromSlot(slotIdx, pos.row, pos.col);
-    }
-    state.hoverPreview = null;
-  }
-});
-
-// Toucher le plateau 8×8 : permet de GLISSER le jeton le long de la grille, et valide au relâchement !
-gameCanvas.addEventListener('pointerdown', (e) => {
-  if (state.phase !== 'PLAYING' || drag.active) return;
-  const piece = state.tray[state.selectedSlot];
-  if (!piece) return;
-
-  e.preventDefault();
-  const isTouch = e.pointerType === 'touch';
-
-  drag.active = true;
-  drag.moved = true; // Active immédiatement l'aperçu & le glissement sur la grille
-  drag.slotIdx = state.selectedSlot;
-  drag.startX = e.clientX;
-  drag.startY = e.clientY;
-  drag.isTouch = isTouch;
-
-  slotEls[drag.slotIdx].classList.add('dragging');
-  gameCanvas.setPointerCapture?.(e.pointerId);
-
-  const pos = getGridCoordsFromClient(e.clientX, e.clientY, piece, isTouch);
-  if (pos) {
-    const preview = previewPlacement(state.grid, state.bonusMap, piece, pos.row, pos.col, getWordOptions());
-    state.hoverPreview = { piece, row: pos.row, col: pos.col, ...preview };
+  const cfg = state.levelCfg;
+  failScore.textContent = `${state.score.toLocaleString('fr-FR')} / ${cfg.targetScore.toLocaleString('fr-FR')}`;
+  if (cfg.goalType === 'ice') {
+    failGoalInfo.textContent = `Glaces restantes : ${countRemainingIce()}`;
+  } else if (cfg.goalType === 'long4' || cfg.goalType === 'long5') {
+    const minL = cfg.goalType === 'long4' ? 4 : 5;
+    const done = cfg.goalType === 'long4' ? state.long4Count : state.long5Count;
+    failGoalInfo.textContent = `Mots ${minL}+ lettres : ${done} / ${cfg.goalCount}`;
   } else {
-    state.hoverPreview = null;
+    failGoalInfo.textContent = 'Plus de coups disponibles !';
   }
+  failOverlay.classList.add('active');
+}
+
+// --- Outils Mélanger & Indice ---
+shuffleBtn.addEventListener('click', () => {
+  if (state.phase !== 'PLAYING' || state.shufflesLeft <= 0) return;
+  state.shufflesLeft--;
+  clearHint();
+  shuffleGridLetters(false);
+  ensurePlayableGrid();
+  updateHUD();
 });
 
-// Aperçu au survol souris sur PC
-gameCanvas.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch' || drag.active || state.phase !== 'PLAYING') return;
-  const piece = state.tray[state.selectedSlot];
-  if (!piece) return;
-  const pos = getGridCoordsFromClient(e.clientX, e.clientY, piece, false);
-  if (pos) {
-    const preview = previewPlacement(state.grid, state.bonusMap, piece, pos.row, pos.col, getWordOptions());
-    state.hoverPreview = { piece, row: pos.row, col: pos.col, ...preview };
-  } else {
-    state.hoverPreview = null;
-  }
-});
-
-gameCanvas.addEventListener('pointerleave', () => {
-  if (!drag.active) state.hoverPreview = null;
-});
-
-// Clic droit sur PC pour tourner rapidement
-gameCanvas.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  rotateSelected();
-});
-
-// Raccourcis Clavier PC
-window.addEventListener('keydown', (e) => {
-  if (helpModal.classList.contains('open')) {
-    if (e.key === 'Escape') closeTutorial();
+hintBtn.addEventListener('click', () => {
+  if (state.phase !== 'PLAYING' || state.hintsLeft <= 0) return;
+  const hint = findHintWord(state.grid, 4);
+  if (!hint) {
+    shuffleGridLetters(false);
+    ensurePlayableGrid();
     return;
   }
-  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-    togglePause();
-    return;
-  }
-  if (state.phase !== 'PLAYING') return;
-
-  if (e.key === 'r' || e.key === 'R' || e.key === 'ArrowUp') {
-    e.preventDefault();
-    rotateSelected();
-  } else if (e.key === 's' || e.key === 'S' || e.key === ' ') {
-    e.preventDefault();
-    permuteSelected();
-  } else if (e.key === 'z' || e.key === 'Z') {
-    e.preventDefault();
-    undoLastMove();
-  } else if (e.key === '1' || e.key === '2' || e.key === '3') {
-    state.selectedSlot = Number(e.key) - 1;
-    renderTray();
-  }
+  state.hintsLeft--;
+  clearHint();
+  state.hintPath = hint.path;
+  sound.selectLetter(3);
+  renderer.spawnPopup(`💡 ${hint.word}`, hint.path[0][0], hint.path[0][1], '#ffea00', 1.15);
+  state.hintTimer = setTimeout(() => {
+    state.hintPath = null;
+  }, 3000);
+  updateHUD();
 });
 
-// Boucle 60 FPS
+// --- Sélecteur de Niveaux ---
+function openLevelsModal() {
+  levelsGrid.innerHTML = '';
+  const maxShow = Math.max(12, progress.highestUnlocked + 2);
+  for (let i = 1; i <= maxShow; i++) {
+    const unlocked = i <= progress.highestUnlocked;
+    const st = progress.stars[i] || 0;
+    const btn = document.createElement('button');
+    btn.className = `lvl-tile ${unlocked ? 'unlocked' : 'locked'} ${i === state.levelNum ? 'current' : ''}`;
+    btn.disabled = !unlocked;
+    const starsHtml = unlocked
+      ? [1, 2, 3].map(s => `<span class="${s <= st ? 'lit' : ''}">★</span>`).join('')
+      : '🔒';
+    btn.innerHTML = `<span class="lvl-num">${i}</span><span class="lvl-stars">${starsHtml}</span>`;
+    if (unlocked) {
+      btn.addEventListener('click', () => {
+        levelsModal.classList.remove('open');
+        startLevel(i);
+      });
+    }
+    levelsGrid.appendChild(btn);
+  }
+  levelsModal.classList.add('open');
+}
+
+document.getElementById('levelsBtn').addEventListener('click', openLevelsModal);
+document.getElementById('introLevelsBtn').addEventListener('click', openLevelsModal);
+document.getElementById('closeLevelsBtn').addEventListener('click', () => levelsModal.classList.remove('open'));
+levelsModal.addEventListener('click', (e) => {
+  if (e.target === levelsModal) levelsModal.classList.remove('open');
+});
+
+// --- Boutons Overlays, Son & Aide ---
+document.getElementById('playBtn').addEventListener('click', () => startLevel(state.levelNum));
+document.getElementById('nextLevelBtn').addEventListener('click', () => startLevel(state.levelNum + 1));
+document.getElementById('retryWinBtn').addEventListener('click', () => startLevel(state.levelNum));
+document.getElementById('retryFailBtn').addEventListener('click', () => startLevel(state.levelNum));
+document.getElementById('failLevelsBtn').addEventListener('click', openLevelsModal);
+
+const soundBtn = document.getElementById('soundBtn');
+soundBtn.addEventListener('click', () => {
+  const muted = sound.toggleMute();
+  soundBtn.textContent = muted ? '🔇' : '🔊';
+});
+
+document.getElementById('helpBtn').addEventListener('click', () => helpModal.classList.add('open'));
+document.getElementById('introHelpBtn').addEventListener('click', () => helpModal.classList.add('open'));
+document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.remove('open'));
+helpModal.addEventListener('click', (e) => {
+  if (e.target === helpModal) helpModal.classList.remove('open');
+});
+
+// --- Boucle de rendu 60 FPS ---
 function loop(now) {
-  const dt = Math.min(50, now - (state.lastTime || now));
   state.lastTime = now;
-
   try {
-    if (state.feverActive && state.phase !== 'PAUSED' && state.phase !== 'MENU') {
-      const rem = state.feverEndTime - now;
-      if (rem <= 0) {
-        state.feverActive = false;
-        state.fever = 0;
-        boardFrame.classList.remove('fever-active');
-        renderTray();
-      } else {
-        state.fever = (rem / FEVER_DURATION) * 100;
-      }
-      updateHUD();
-    }
-
-    if (state.phase === 'PLAYING' && state.mode === 'arcade') {
-      state.tempoRemaining -= dt;
-      updateHUD();
-      if (state.tempoRemaining <= 0) {
-        autoPlaceOnTimeout();
-      }
-    } else if (state.phase === 'CLEARING') {
+    if (state.phase === 'CLEARING') {
       state.clearingProgress = Math.min(1, (now - state.clearingStart) / CLEAR_DURATION);
       if (state.clearingProgress >= 1) {
         finishClearing();
       }
     }
-
     renderer.updateEffects();
     renderer.render(state, now);
   } catch (err) {
@@ -879,192 +926,16 @@ function loop(now) {
       state.phase = 'PLAYING';
     }
   }
-
   requestAnimationFrame(loop);
 }
 
-// UI & Menus
-document.querySelectorAll('.mode-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    state.mode = btn.dataset.mode;
-  });
-});
-
-document.getElementById('playBtn').addEventListener('click', startGame);
-document.getElementById('retryBtn').addEventListener('click', startGame);
-document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
-document.getElementById('resumeBtn').addEventListener('click', togglePause);
-document.getElementById('menuBtn').addEventListener('click', () => {
-  hideAllOverlays();
-  state.phase = 'MENU';
-  startOverlay.classList.add('active');
-});
-
-function togglePause() {
-  if (state.phase === 'PLAYING') {
-    state.phase = 'PAUSED';
-    pauseOverlay.classList.add('active');
-  } else if (state.phase === 'PAUSED') {
-    state.phase = 'PLAYING';
-    pauseOverlay.classList.remove('active');
-  }
-}
-
-document.getElementById('pauseBtn').addEventListener('click', togglePause);
-
-const soundBtn = document.getElementById('soundBtn');
-soundBtn.addEventListener('click', () => {
-  const muted = sound.toggleMute();
-  soundBtn.textContent = muted ? '🔇' : '🔊';
-});
-
-// --- Tutoriel interactif (4 étapes) ---
-const tutoSlides = [...document.querySelectorAll('.tuto-slide')];
-const tutoDots = [...document.querySelectorAll('#tutoDots .dot')];
-const tutoPrevBtn = document.getElementById('tutoPrevBtn');
-const tutoNextBtn = document.getElementById('tutoNextBtn');
-let tutoStep = 0;
-let pausedByTuto = false;
-
-function showTutoStep(idx) {
-  tutoStep = Math.max(0, Math.min(tutoSlides.length - 1, idx));
-  tutoSlides.forEach((s, i) => s.classList.toggle('active', i === tutoStep));
-  tutoDots.forEach((d, i) => d.classList.toggle('active', i === tutoStep));
-  tutoPrevBtn.style.visibility = tutoStep === 0 ? 'hidden' : 'visible';
-  tutoNextBtn.textContent = tutoStep === tutoSlides.length - 1 ? 'C’est parti ! 🚀' : 'Suiv. ▶';
-}
-
-function openTutorial() {
-  if (state.phase === 'PLAYING') {
-    state.phase = 'PAUSED';
-    pausedByTuto = true;
-  }
-  showTutoStep(0);
-  helpModal.classList.add('open');
-}
-
-function closeTutorial() {
-  helpModal.classList.remove('open');
-  if (pausedByTuto) {
-    pausedByTuto = false;
-    state.phase = 'PLAYING';
-  }
-}
-
-document.getElementById('helpBtn').addEventListener('click', openTutorial);
-document.getElementById('introTutoBtn').addEventListener('click', openTutorial);
-document.getElementById('closeHelpBtn').addEventListener('click', closeTutorial);
-helpModal.addEventListener('click', (e) => {
-  if (e.target === helpModal) closeTutorial();
-});
-
-tutoPrevBtn.addEventListener('click', () => showTutoStep(tutoStep - 1));
-tutoNextBtn.addEventListener('click', () => {
-  if (tutoStep === tutoSlides.length - 1) {
-    closeTutorial();
-  } else {
-    showTutoStep(tutoStep + 1);
-  }
-});
-
-tutoDots.forEach((dot, i) => {
-  dot.addEventListener('click', () => showTutoStep(i));
-});
-
-// --- Paramètres (⚙️) avec sauvegarde localStorage ---
-const settingsModal = document.getElementById('settingsModal');
-const optReverse = document.getElementById('optReverse');
-const optPreview = document.getElementById('optPreview');
-const optSpecials = document.getElementById('optSpecials');
-const optDiffBtns = [...document.querySelectorAll('#optDiffGroup .seg-btn')];
-const diffDesc = document.getElementById('diffDesc');
-const optTempoBtns = [...document.querySelectorAll('#optTempoGroup .seg-btn')];
-const optMinLenBtns = [...document.querySelectorAll('#optMinLenGroup .seg-btn')];
-let pausedBySettings = false;
-
-function syncSettingsUI() {
-  const d = state.settings.difficulty || 3;
-  optDiffBtns.forEach(b => b.classList.toggle('selected', Number(b.dataset.val) === d));
-  if (diffDesc && DIFFICULTY_LABELS[d]) diffDesc.textContent = DIFFICULTY_LABELS[d];
-  optReverse.checked = state.settings.allowReverse;
-  optPreview.checked = state.settings.showWordPreview;
-  optSpecials.checked = state.settings.enableSpecials;
-  optTempoBtns.forEach(b => b.classList.toggle('selected', Number(b.dataset.val) === state.settings.tempoSec));
-  optMinLenBtns.forEach(b => b.classList.toggle('selected', Number(b.dataset.val) === state.settings.minLen));
-  tempoText.textContent = `${state.settings.tempoSec}s`;
-}
-
-function openSettings() {
-  if (state.phase === 'PLAYING') {
-    state.phase = 'PAUSED';
-    pausedBySettings = true;
-  }
-  syncSettingsUI();
-  settingsModal.classList.add('open');
-}
-
-function closeSettings() {
-  settingsModal.classList.remove('open');
-  if (pausedBySettings) {
-    pausedBySettings = false;
-    state.phase = 'PLAYING';
-  }
-}
-
-function applySettings() {
-  const selDiff = optDiffBtns.find(b => b.classList.contains('selected'));
-  if (selDiff) state.settings.difficulty = Number(selDiff.dataset.val);
-  state.settings.allowReverse = optReverse.checked;
-  state.settings.showWordPreview = optPreview.checked;
-  state.settings.enableSpecials = optSpecials.checked;
-  const selTempo = optTempoBtns.find(b => b.classList.contains('selected'));
-  const selMinLen = optMinLenBtns.find(b => b.classList.contains('selected'));
-  if (selTempo) state.settings.tempoSec = Number(selTempo.dataset.val);
-  if (selMinLen) state.settings.minLen = Number(selMinLen.dataset.val);
-
-  saveSettings(state.settings);
-  resetTempo();
-  updateHUD();
-  closeSettings();
-}
-
-optDiffBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    const d = Number(btn.dataset.val);
-    optDiffBtns.forEach(b => b.classList.toggle('selected', b === btn));
-    if (diffDesc && DIFFICULTY_LABELS[d]) diffDesc.textContent = DIFFICULTY_LABELS[d];
-  });
-});
-
-optTempoBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    optTempoBtns.forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-  });
-});
-
-optMinLenBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    optMinLenBtns.forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-  });
-});
-
-document.getElementById('settingsBtn').addEventListener('click', openSettings);
-document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
-document.getElementById('saveSettingsBtn').addEventListener('click', applySettings);
-settingsModal.addEventListener('click', (e) => {
-  if (e.target === settingsModal) closeSettings();
-});
-
-syncSettingsUI();
-
-// Ajustement automatique du Canvas dès que le cadre change de taille
 if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(() => renderer.resize()).observe(boardFrame);
 }
 window.addEventListener('resize', () => renderer.resize());
 
+// Préparation écran d'accueil
+state.grid = buildLevelGrid(state.levelCfg);
+updateIntroOverlay();
+updateHUD();
 requestAnimationFrame(loop);

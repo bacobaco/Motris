@@ -100,6 +100,37 @@ class SoundEngine {
     this.playTone(220, 0.09, 'square', 0.08, 180);
   }
 
+  selectLetter(step = 0) {
+    const scale = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 880.0, 987.77];
+    const freq = scale[Math.min(step, scale.length - 1)];
+    this.playTone(freq, 0.06, 'sine', 0.1, freq * 1.04);
+  }
+
+  backtrack() {
+    this.playTone(340, 0.05, 'triangle', 0.07, 260);
+  }
+
+  iceBreak() {
+    this.playTone(1450, 0.09, 'triangle', 0.12, 2200);
+    setTimeout(() => this.playTone(1850, 0.08, 'sine', 0.1, 1100), 35);
+  }
+
+  shuffle() {
+    [330, 440, 554, 659].forEach((f, i) => {
+      setTimeout(() => this.playTone(f, 0.07, 'triangle', 0.08), i * 35);
+    });
+  }
+
+  invalid() {
+    this.playTone(190, 0.12, 'sawtooth', 0.08, 140);
+  }
+
+  levelWin() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      setTimeout(() => this.playTone(f, 0.24, 'triangle', 0.15), i * 90);
+    });
+  }
+
   gameOver() {
     [340, 290, 240, 170].forEach((f, i) => {
       setTimeout(() => this.playTone(f, 0.22, 'sawtooth', 0.09), i * 110);

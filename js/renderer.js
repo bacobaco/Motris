@@ -1,16 +1,13 @@
-import { getLetterCategory, LETTER_POINTS } from './pieces.js?v=9';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=30';
 
 const PALETTES = {
-  vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
+  vowel:     { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
   consonant: { top: '#00f5ff', bot: '#0077ff', border: '#b3ffff', text: '#04101f', glow: '#00f5ff' },
-  rare: { top: '#ff2aff', bot: '#9d00ff', border: '#ffb3ff', text: '#ffffff', glow: '#ff2aff' },
-  joker: { top: '#00ff88', bot: '#00b85c', border: '#b3ffda', text: '#022c1b', glow: '#00ff88' },
-  bomb: { top: '#ff2a55', bot: '#b71c1c', border: '#ff9eb5', text: '#ffffff', glow: '#ff2a55' },
-  lightning: { top: '#7df9ff', bot: '#6366f1', border: '#ffffff', text: '#ffffff', glow: '#00f5ff' }
+  rare:      { top: '#ff2aff', bot: '#9d00ff', border: '#ffb3ff', text: '#ffffff', glow: '#ff2aff' }
 };
 
 export class Renderer {
-  constructor(canvas, size = 8) {
+  constructor(canvas, size = 6) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.size = size;
@@ -50,7 +47,7 @@ export class Renderer {
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.2,
+        vy: Math.sin(angle) * speed - 1.3,
         size: 3.5 + Math.random() * 5.5,
         color: i % 2 === 0 ? pal.top : pal.border,
         alpha: 1,
@@ -61,28 +58,53 @@ export class Renderer {
     }
   }
 
+  spawnIceParticles(gridR, gridC, count = 16) {
+    const cx = (gridC + 0.5) * this.cellSize;
+    const cy = (gridR + 0.5) * this.cellSize;
+
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.8 + Math.random() * 4.8;
+      this.particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.4,
+        size: 4 + Math.random() * 5.5,
+        color: i % 2 === 0 ? '#a5f3fc' : '#ffffff',
+        alpha: 1,
+        decay: 0.022 + Math.random() * 0.02,
+        rot: Math.random() * Math.PI,
+        vrot: (Math.random() - 0.5) * 0.35
+      });
+    }
+  }
+
   spawnShockwave(gridR, gridC, color = '#ff2a55') {
     this.shockwaves.push({
       x: (gridC + 0.5) * this.cellSize,
       y: (gridR + 0.5) * this.cellSize,
-      radius: this.cellSize * 0.3,
+      radius: this.cellSize * 0.28,
       maxRadius: this.cellSize * 2.4,
       color,
       alpha: 1
     });
   }
 
-  spawnLaser(gridR, gridC) {
+  spawnLaser(gridR, gridC, horizontal = true, vertical = false, color = '#00f5ff') {
     this.lasers.push({
       r: gridR,
       c: gridC,
+      horizontal,
+      vertical,
+      color,
       alpha: 1
     });
   }
 
   spawnPopup(text, gridR, gridC, color = '#ffea00', scale = 1) {
-    const x = Math.min(Math.max((gridC + 0.5) * this.cellSize, 74), this.width - 74);
-    const y = Math.max((gridR + 0.3) * this.cellSize, 30);
+    const x = Math.min(Math.max((gridC + 0.5) * this.cellSize, 76), this.width - 76);
+    const y = Math.max((gridR + 0.3) * this.cellSize, 28);
     this.popups.push({
       text,
       x,
@@ -130,6 +152,38 @@ export class Renderer {
     }
   }
 
+  // Met à jour la gravité physique avec rebond léger à l'atterrissage
+  updateGridPhysics(grid) {
+    for (let r = 0; r < this.size; r++) {
+      for (let c = 0; c < this.size; c++) {
+        const cell = grid[r][c];
+        if (!cell) continue;
+
+        if (cell.y === undefined) cell.y = r;
+        if (cell.vy === undefined) cell.vy = 0;
+        if (cell.scale === undefined) cell.scale = 1;
+
+        if (cell.y < r || cell.vy !== 0) {
+          cell.vy += 0.045;
+          cell.y += cell.vy;
+          if (cell.y >= r) {
+            if (Math.abs(cell.vy) > 0.14) {
+              cell.y = r;
+              cell.vy = -cell.vy * 0.28;
+            } else {
+              cell.y = r;
+              cell.vy = 0;
+            }
+          }
+        }
+
+        if (cell.scale < 1) {
+          cell.scale = Math.min(1, cell.scale + 0.09);
+        }
+      }
+    }
+  }
+
   drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -140,33 +194,32 @@ export class Renderer {
     ctx.closePath();
   }
 
-  drawTile(ctx, x, y, size, letter, opts = {}) {
+  drawTile(ctx, x, y, size, cell, opts = {}, now = 0) {
     const {
-      alpha = 1,
-      highlight = false,
-      invalid = false,
+      selected = false,
+      wordValid = false,
       clearingProgress = 0,
-      scale = 1,
       fever = false,
-      ghost = false,
-      pulse = 0
+      hinted = false
     } = opts;
 
-    const pad = Math.max(2, size * 0.065);
+    const pad = Math.max(2.5, size * 0.075);
     const rw = size - pad * 2;
     const rh = size - pad * 2;
-    const radius = Math.max(6, rw * 0.23);
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-
+    const radius = Math.max(8, rw * 0.24);
     const cx = x + size / 2;
     const cy = y + size / 2;
-    let totalScale = scale;
+
+    ctx.save();
+
+    let totalScale = cell.scale ?? 1;
     if (clearingProgress > 0) {
-      totalScale *= 1 + Math.sin(clearingProgress * Math.PI) * 0.18;
-    } else if (pulse > 0) {
-      totalScale *= 1 + Math.sin(pulse) * 0.04;
+      totalScale *= 1 + Math.sin(clearingProgress * Math.PI) * 0.22;
+      ctx.globalAlpha = Math.max(0.15, 1 - clearingProgress * 0.7);
+    } else if (selected) {
+      totalScale *= 1.07;
+    } else if (cell.power) {
+      totalScale *= 1 + Math.sin(now * 0.007) * 0.035;
     }
 
     if (totalScale !== 1) {
@@ -177,34 +230,28 @@ export class Renderer {
 
     const rx = x + pad;
     const ry = y + pad;
-
-    const cat = getLetterCategory(letter);
+    const cat = getLetterCategory(cell.letter);
     const pal = (fever && cat === 'vowel')
       ? { top: '#fde047', bot: '#f59e0b', border: '#ffffff', text: '#111827', glow: '#fde047' }
       : (PALETTES[cat] || PALETTES.consonant);
 
-    if (ghost) {
-      this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-      ctx.fillStyle = invalid
-        ? 'rgba(255, 42, 85, 0.28)'
-        : (highlight ? 'rgba(0, 255, 136, 0.32)' : 'rgba(0, 245, 255, 0.22)');
-      ctx.fill();
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = invalid ? '#ff2a55' : (highlight ? '#00ff88' : '#00f5ff');
-      ctx.stroke();
-
-      ctx.fillStyle = invalid ? '#ff8a9f' : '#ffffff';
-      ctx.font = `900 ${Math.floor(rh * 0.6)}px Outfit, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(letter, cx, cy + 1);
-      ctx.restore();
-      return;
+    // Aura fluo selon état (sélectionné, mot valide, bonus ou indice)
+    if (clearingProgress > 0) {
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 24;
+    } else if (selected) {
+      ctx.shadowColor = wordValid ? '#00ff88' : '#00f5ff';
+      ctx.shadowBlur = 20;
+    } else if (hinted) {
+      ctx.shadowColor = '#ffea00';
+      ctx.shadowBlur = 16 + Math.sin(now * 0.01) * 6;
+    } else if (cell.power) {
+      ctx.shadowColor = cell.power === 'bomb' ? '#ff2a55' : cell.power === 'lightning' ? '#00f5ff' : '#ff2aff';
+      ctx.shadowBlur = 16;
+    } else {
+      ctx.shadowColor = pal.glow;
+      ctx.shadowBlur = fever ? 12 : 7;
     }
-
-    // Glow fluo
-    ctx.shadowColor = clearingProgress > 0 ? '#ffffff' : (highlight ? '#00ff88' : pal.glow);
-    ctx.shadowBlur = clearingProgress > 0 ? 22 : (highlight ? 18 : (fever ? 13 : 8));
 
     const grad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
     grad.addColorStop(0, pal.top);
@@ -214,164 +261,200 @@ export class Renderer {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Reflet glossy
+    // Reflet glossy supérieur
     ctx.shadowBlur = 0;
-    this.drawRoundedRect(ctx, rx + 1.5, ry + 1.5, rw - 3, rh * 0.36, Math.max(3, radius - 1));
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    this.drawRoundedRect(ctx, rx + 2, ry + 2, rw - 4, rh * 0.36, Math.max(4, radius - 2));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
     ctx.fill();
 
-    // Bordure
+    // Bordure néon
     this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-    ctx.lineWidth = highlight ? 2.8 : 1.5;
-    ctx.strokeStyle = clearingProgress > 0 ? '#ffffff' : (highlight ? '#00ff88' : pal.border);
+    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : 1.6);
+    ctx.strokeStyle = clearingProgress > 0
+      ? '#ffffff'
+      : selected
+        ? (wordValid ? '#00ff88' : '#ffffff')
+        : hinted
+          ? '#ffea00'
+          : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
     ctx.stroke();
 
-    // Lettre principale (grosse et ultra-lisible)
+    // Surcouche cristalline si la tuile est gelée ❄️
+    if (cell.frozen) {
+      this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
+      ctx.fillStyle = 'rgba(165, 243, 252, 0.38)';
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#67e8f9';
+      ctx.stroke();
+
+      // Diagonales givrées
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rx + rw * 0.15, ry + rh * 0.85);
+      ctx.lineTo(rx + rw * 0.85, ry + rh * 0.15);
+      ctx.moveTo(rx + rw * 0.05, ry + rh * 0.5);
+      ctx.lineTo(rx + rw * 0.5, ry + rh * 0.05);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Lettre principale
     ctx.fillStyle = pal.text;
-    const isEmoji = letter === '💣' || letter === '⚡';
-    ctx.font = `900 ${Math.floor(rh * (isEmoji ? 0.56 : 0.62))}px Outfit, sans-serif`;
+    ctx.font = `900 ${Math.floor(rh * 0.58)}px Outfit, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(letter, cx, cy + 1);
+    ctx.fillText(cell.letter, cx, cy + 1);
 
-    // Petit badge points sur grandes tuiles
-    const pts = LETTER_POINTS[letter];
-    if (pts && !isEmoji && letter !== '★' && rw >= 38) {
-      ctx.fillStyle = cat === 'vowel' ? 'rgba(17, 24, 39, 0.6)' : 'rgba(255, 255, 255, 0.78)';
+    // Badge points en bas à droite
+    const pts = LETTER_POINTS[cell.letter];
+    if (pts && rw >= 36) {
+      ctx.fillStyle = cat === 'vowel' ? 'rgba(17, 24, 39, 0.65)' : 'rgba(255, 255, 255, 0.82)';
       ctx.font = `700 ${Math.max(8, Math.floor(rh * 0.21))}px Outfit, sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(String(pts), rx + rw - 4, ry + rh - 2);
+      ctx.fillText(String(pts), rx + rw - 5, ry + rh - 3);
     }
 
+    // Badge multiplicateur ×2 / ×3 en haut à gauche
+    if (cell.mult > 1) {
+      const badgeW = Math.max(20, rw * 0.42);
+      const badgeH = Math.max(14, rh * 0.26);
+      this.drawRoundedRect(ctx, rx + 3, ry + 3, badgeW, badgeH, 5);
+      ctx.fillStyle = cell.mult === 3 ? '#ff2aff' : '#00e5ff';
+      ctx.fill();
+      ctx.fillStyle = cell.mult === 3 ? '#ffffff' : '#04101f';
+      ctx.font = `900 ${Math.max(9, Math.floor(badgeH * 0.74))}px Outfit, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`×${cell.mult}`, rx + 3 + badgeW / 2, ry + 3 + badgeH / 2 + 0.5);
+    }
+
+    // Icône bonus 💣 / ⚡ / 🌈 en haut à droite
+    if (cell.power) {
+      const icon = cell.power === 'bomb' ? '💣' : cell.power === 'lightning' ? '⚡' : '🌈';
+      ctx.font = `${Math.max(11, Math.floor(rh * 0.28))}px Outfit, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText(icon, rx + rw - 3, ry + 2);
+    }
+
+    // Flocon ❄️ en bas à gauche si gelé
+    if (cell.frozen) {
+      ctx.font = `${Math.max(11, Math.floor(rh * 0.26))}px Outfit, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('❄️', rx + 3, ry + rh - 2);
+    }
+
+    ctx.restore();
+  }
+
+  drawRibbon(ctx, path, cs, color, glow) {
+    if (!path || path.length < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = color;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = Math.max(7, cs * 0.16);
+    ctx.globalAlpha = 0.78;
+
+    ctx.beginPath();
+    path.forEach(([r, c], idx) => {
+      const x = (c + 0.5) * cs;
+      const y = (r + 0.5) * cs;
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Cœur blanc lumineux du ruban
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(2.5, cs * 0.055);
+    ctx.globalAlpha = 0.85;
+    ctx.stroke();
     ctx.restore();
   }
 
   render(state, now) {
     const ctx = this.ctx;
     const cs = this.cellSize;
-    ctx.save();
+    this.updateGridPhysics(state.grid);
 
+    ctx.save();
     if (this.shake > 0) {
       ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
 
     // Fond du plateau
-    ctx.fillStyle = state.feverActive ? '#120a28' : '#090e1f';
+    ctx.fillStyle = state.feverActive ? '#140a2c' : '#090e1f';
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Cases de la grille + cases Bonus ×2 / ×3
+    // Damier subtil 6×6
     for (let r = 0; r < this.size; r++) {
       for (let c = 0; c < this.size; c++) {
-        const x = c * cs;
-        const y = r * cs;
         const pad = 2.5;
-        const bonus = state.bonusMap.get(`${r},${c}`);
-
-        this.drawRoundedRect(ctx, x + pad, y + pad, cs - pad * 2, cs - pad * 2, 7);
-        if (bonus) {
-          ctx.fillStyle = bonus === 3 ? 'rgba(255, 42, 255, 0.18)' : 'rgba(0, 245, 255, 0.14)';
-          ctx.fill();
-          ctx.lineWidth = 1.4;
-          ctx.strokeStyle = bonus === 3 ? 'rgba(255, 42, 255, 0.65)' : 'rgba(0, 245, 255, 0.55)';
-          ctx.stroke();
-
-          if (!state.grid[r][c]) {
-            ctx.fillStyle = bonus === 3 ? '#ff80ff' : '#7df9ff';
-            ctx.font = `900 ${Math.floor(cs * 0.34)}px Outfit, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`×${bonus}`, x + cs / 2, y + cs / 2);
-          }
-        } else {
-          ctx.fillStyle = (r + c) % 2 === 0
-            ? 'rgba(255, 255, 255, 0.025)'
-            : 'rgba(255, 255, 255, 0.045)';
-          ctx.fill();
-        }
+        this.drawRoundedRect(ctx, c * cs + pad, r * cs + pad, cs - pad * 2, cs - pad * 2, 10);
+        ctx.fillStyle = (r + c) % 2 === 0
+          ? 'rgba(255, 255, 255, 0.025)'
+          : 'rgba(255, 255, 255, 0.045)';
+        ctx.fill();
       }
     }
 
-    const { grid, hoverPreview, clearingSet, clearingProgress, feverActive } = state;
-    const allowPreview = state.settings ? state.settings.showWordPreview : true;
-    const hoverMatches = (allowPreview && hoverPreview?.valid) ? hoverPreview.matchedCells : null;
+    const selectedSet = new Set(state.tracePath.map(([r, c]) => `${r},${c}`));
+    const hintSet = new Set((state.hintPath || []).map(([r, c]) => `${r},${c}`));
+    const clearingSet = state.clearingSet;
 
-    // Tuiles posées sur le plateau
+    // Ruban néon de l'indice s'il est actif
+    if (state.hintPath && state.hintPath.length >= 2) {
+      this.drawRibbon(ctx, state.hintPath, cs, '#ffea00', '#ffea00');
+    }
+
+    // Ruban néon du tracé joueur (sous les tuiles pour garder les lettres lisibles)
+    if (state.tracePath.length >= 2) {
+      const ribbonColor = state.traceValid ? '#00ff88' : (state.feverActive ? '#ffea00' : '#00f5ff');
+      this.drawRibbon(ctx, state.tracePath, cs, ribbonColor, ribbonColor);
+    }
+
+    // Dessin des tuiles 6×6
     for (let r = 0; r < this.size; r++) {
       for (let c = 0; c < this.size; c++) {
-        const cell = grid[r][c];
+        const cell = state.grid[r][c];
         if (!cell) continue;
-
-        // Animation de rebond à la pose
-        if (cell.spawnAnim !== undefined && cell.spawnAnim < 1) {
-          cell.spawnAnim = Math.min(1, cell.spawnAnim + 0.14);
-        }
-        const t = cell.spawnAnim ?? 1;
-        const popScale = t < 1 ? 0.55 + Math.sin(t * Math.PI * 0.85) * 0.55 : 1;
-
         const key = `${r},${c}`;
-        const isClearing = clearingSet && clearingSet.has(key);
-        const isMatch = hoverMatches && hoverMatches.has(key);
-        const isSpecial = cell.letter === '💣' || cell.letter === '⚡';
+        const drawY = (cell.y !== undefined ? cell.y : r) * cs;
 
-        this.drawTile(ctx, c * cs, r * cs, cs, cell.letter, {
-          highlight: isMatch,
-          clearingProgress: isClearing ? clearingProgress : 0,
-          scale: popScale,
-          fever: feverActive,
-          pulse: isSpecial ? now * 0.006 : 0
-        });
+        this.drawTile(ctx, c * cs, drawY, cs, cell, {
+          selected: selectedSet.has(key),
+          wordValid: state.traceValid,
+          clearingProgress: clearingSet && clearingSet.has(key) ? state.clearingProgress : 0,
+          fever: state.feverActive,
+          hinted: hintSet.has(key)
+        }, now);
       }
     }
 
-    // Aperçu en direct pendant le Drag & Drop
-    if (hoverPreview && hoverPreview.piece && hoverPreview.row !== null) {
-      const { piece, row, col, valid, foundWords } = hoverPreview;
-      for (const b of piece.blocks) {
-        const tr = row + b.y;
-        const tc = col + b.x;
-        if (tr >= 0 && tr < this.size && tc >= 0 && tc < this.size) {
-          const isMatch = valid && hoverMatches && hoverMatches.has(`${tr},${tc}`);
-          this.drawTile(ctx, tc * cs, tr * cs, cs, b.letter, {
-            ghost: true,
-            highlight: isMatch,
-            invalid: !valid
-          });
-        }
-      }
-
-      // Bulle flottante du mot qui va se former (si aperçu activé)
-      if (allowPreview && valid && foundWords && foundWords.length > 0) {
-        const previewLabel = foundWords.map(w => w.word).join(' + ');
-        const px = Math.min(Math.max((col + 0.8) * cs, 72), this.width - 72);
-        const py = Math.max(row * cs - 16, 20);
-        ctx.save();
-        ctx.font = '900 15px Outfit, sans-serif';
-        const tw = ctx.measureText(previewLabel).width + 24;
-        this.drawRoundedRect(ctx, px - tw / 2, py - 14, tw, 28, 14);
-        ctx.fillStyle = 'rgba(0, 255, 136, 0.92)';
-        ctx.shadowColor = '#00ff88';
-        ctx.shadowBlur = 14;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#04140d';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`✨ ${previewLabel}`, px, py + 1);
-        ctx.restore();
-      }
-    }
-
-    // Lasers Éclair (ligne + colonne fluo)
+    // Lasers Éclair / Supernova
     for (const l of this.lasers) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, l.alpha);
-      ctx.fillStyle = '#00f5ff';
-      ctx.shadowColor = '#00f5ff';
-      ctx.shadowBlur = 20;
-      const thickness = cs * 0.55 * l.alpha;
-      ctx.fillRect(0, (l.r + 0.5) * cs - thickness / 2, this.width, thickness);
-      ctx.fillRect((l.c + 0.5) * cs - thickness / 2, 0, thickness, this.height);
+      ctx.fillStyle = l.color;
+      ctx.shadowColor = l.color;
+      ctx.shadowBlur = 22;
+      const thickness = cs * 0.45 * l.alpha;
+      if (l.horizontal) {
+        ctx.fillRect(0, (l.r + 0.5) * cs - thickness / 2, this.width, thickness);
+      }
+      if (l.vertical) {
+        ctx.fillRect((l.c + 0.5) * cs - thickness / 2, 0, thickness, this.height);
+      }
       ctx.restore();
     }
 
@@ -381,15 +464,15 @@ export class Renderer {
       ctx.globalAlpha = Math.max(0, s.alpha);
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-      ctx.lineWidth = 5 * s.alpha;
+      ctx.lineWidth = 6 * s.alpha;
       ctx.strokeStyle = s.color;
       ctx.shadowColor = s.color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 18;
       ctx.stroke();
       ctx.restore();
     }
 
-    // Particules fluo
+    // Particules néon / éclats de glace
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.alpha);
@@ -418,27 +501,5 @@ export class Renderer {
     }
 
     ctx.restore();
-  }
-
-  // Rendu d'une pièce dans un slot du Dock (ou dans le fantôme flottant pendant le drag)
-  renderPieceToCanvas(targetCanvas, piece, feverActive = false, maxTile = 34) {
-    const ctx = targetCanvas.getContext('2d');
-    const w = targetCanvas.width;
-    const h = targetCanvas.height;
-    ctx.clearRect(0, 0, w, h);
-    if (!piece) return;
-
-    const maxX = Math.max(...piece.blocks.map(b => b.x));
-    const maxY = Math.max(...piece.blocks.map(b => b.y));
-    const pw = maxX + 1;
-    const ph = maxY + 1;
-
-    const tile = Math.min(Math.floor((w - 10) / pw), Math.floor((h - 10) / ph), maxTile);
-    const ox = (w - pw * tile) / 2;
-    const oy = (h - ph * tile) / 2;
-
-    for (const b of piece.blocks) {
-      this.drawTile(ctx, ox + b.x * tile, oy + b.y * tile, tile, b.letter, { fever: feverActive });
-    }
   }
 }
