@@ -99,14 +99,26 @@ export function scoreTrace(cells, feverActive = false, combo = 1) {
   return { points: total, tileMult };
 }
 
-// DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (indice ou vérification de jouabilité)
-export function findHintWord(grid, preferredMinLen = 4) {
+// DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (cible l'objectif secondaire si précisé)
+export function findHintWord(grid, options = 4) {
+  const opts = typeof options === 'number'
+    ? { preferredMinLen: options, preferIce: false, maxLen: 6 }
+    : {
+        preferredMinLen: options.preferredMinLen ?? 4,
+        preferIce: Boolean(options.preferIce),
+        maxLen: options.maxLen ?? 6
+      };
+
   const prefixes = ensurePrefixSet();
   const size = grid.length;
   const visited = Array.from({ length: size }, () => Array(size).fill(false));
   const path = [];
-  let bestHint = null;
-  let fallbackHint = null;
+
+  let bestGoal = null;
+  let iceFallback = null;
+  let anyFallback = null;
+  let nodes = 0;
+  const MAX_NODES = 30000;
 
   const dirs = [
     [-1, -1], [-1, 0], [-1, 1],
@@ -114,31 +126,83 @@ export function findHintWord(grid, preferredMinLen = 4) {
     [1, -1],  [1, 0],  [1, 1]
   ];
 
-  // Ordre aléatoire des cases de départ pour varier les indices
-  const starts = [];
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (grid[r][c]) starts.push([r, c]);
+  const shuffleArr = (arr) => {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
     }
-  }
-  for (let i = starts.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [starts[i], starts[j]] = [starts[j], starts[i]];
+  };
+
+  let starts = [];
+  if (opts.preferIce) {
+    const frozenStarts = [];
+    const nearFrozenStarts = [];
+    const otherStarts = [];
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (!grid[r][c]) continue;
+        if (grid[r][c].frozen) {
+          frozenStarts.push([r, c]);
+        } else {
+          let near = false;
+          for (let dr = -1; dr <= 1 && !near; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr;
+              const nc = c + dc;
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr][nc]?.frozen) {
+                near = true;
+                break;
+              }
+            }
+          }
+          if (near) nearFrozenStarts.push([r, c]);
+          else otherStarts.push([r, c]);
+        }
+      }
+    }
+    shuffleArr(frozenStarts);
+    shuffleArr(nearFrozenStarts);
+    shuffleArr(otherStarts);
+    starts = [...frozenStarts, ...nearFrozenStarts, ...otherStarts];
+  } else {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c]) starts.push([r, c]);
+      }
+    }
+    shuffleArr(starts);
   }
 
-  function dfs(r, c, word) {
-    if (bestHint) return;
+  function dfs(r, c, word, hasFrozen) {
+    if (bestGoal || nodes >= MAX_NODES) return;
+    nodes++;
+
     if (word.length >= 3 && WORD_SET.has(word)) {
       const copy = path.map(([pr, pc]) => [pr, pc]);
-      if (word.length >= preferredMinLen) {
-        bestHint = { word, path: copy };
-        return;
-      }
-      if (!fallbackHint) {
-        fallbackHint = { word, path: copy };
+      if (opts.preferIce) {
+        if (hasFrozen && word.length >= 4) {
+          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: true };
+          return;
+        }
+        if (hasFrozen && !iceFallback) {
+          iceFallback = { word, path: copy, matchesGoal: true, hitsIce: true };
+        }
+        if (!anyFallback) {
+          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: false };
+        }
+      } else {
+        if (word.length >= opts.preferredMinLen) {
+          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: hasFrozen };
+          return;
+        }
+        if (!anyFallback) {
+          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: hasFrozen };
+        }
       }
     }
-    if (word.length >= 6) return;
+
+    if (word.length >= opts.maxLen) return;
 
     for (const [dr, dc] of dirs) {
       const nr = r + dr;
@@ -151,23 +215,26 @@ export function findHintWord(grid, preferredMinLen = 4) {
 
       visited[nr][nc] = true;
       path.push([nr, nc]);
-      dfs(nr, nc, nextWord);
+      dfs(nr, nc, nextWord, hasFrozen || Boolean(grid[nr][nc].frozen));
       path.pop();
       visited[nr][nc] = false;
-      if (bestHint) return;
+      if (bestGoal || nodes >= MAX_NODES) return;
     }
   }
 
   for (const [sr, sc] of starts) {
-    const ch = grid[sr][sc].letter;
+    const cell = grid[sr][sc];
+    const ch = cell.letter;
     if (!prefixes.has(ch)) continue;
     visited[sr][sc] = true;
     path.push([sr, sc]);
-    dfs(sr, sc, ch);
+    dfs(sr, sc, ch, Boolean(cell.frozen));
     path.pop();
     visited[sr][sc] = false;
-    if (bestHint) break;
+    if (bestGoal || nodes >= MAX_NODES) break;
   }
 
-  return bestHint || fallbackHint;
+  if (bestGoal) return bestGoal;
+  if (iceFallback) return iceFallback;
+  return anyFallback;
 }

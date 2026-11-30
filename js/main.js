@@ -4,8 +4,8 @@ import {
   pickFrenchLetter,
   scoreTrace,
   findHintWord
-} from './words.js?v=30';
-import { Renderer } from './renderer.js?v=31';
+} from './words.js?v=32';
+import { Renderer } from './renderer.js?v=32';
 import { sound } from './audio.js?v=30';
 import { fetchDefinition } from './definitions.js?v=16';
 
@@ -838,20 +838,49 @@ shuffleBtn.addEventListener('click', () => {
 
 hintBtn.addEventListener('click', () => {
   if (state.phase !== 'PLAYING' || state.hintsLeft <= 0) return;
-  const hint = findHintWord(state.grid, 4);
+
+  const goalType = state.levelCfg.goalType;
+  const needIce = goalType === 'ice' && countRemainingIce() > 0;
+  const needLong5 = goalType === 'long5' && !isSubGoalComplete();
+  const needLong4 = goalType === 'long4' && !isSubGoalComplete();
+  const hasGoal = needIce || needLong5 || needLong4;
+
+  const hintOpts = {
+    preferIce: needIce,
+    preferredMinLen: needLong5 ? 5 : 4,
+    maxLen: needLong5 ? 7 : 6
+  };
+
+  let hint = findHintWord(state.grid, hintOpts);
+  let reshuffled = false;
+
+  if (hasGoal && (!hint || !hint.matchesGoal)) {
+    for (let i = 0; i < 10; i++) {
+      shuffleGridLetters(true);
+      reshuffled = true;
+      hint = findHintWord(state.grid, hintOpts);
+      if (hint && hint.matchesGoal) break;
+    }
+  }
+
   if (!hint) {
     shuffleGridLetters(false);
     ensurePlayableGrid();
     return;
   }
+
   state.hintsLeft--;
   clearHint();
   state.hintPath = hint.path;
   sound.selectLetter(3);
-  renderer.spawnPopup(`💡 ${hint.word}`, hint.path[0][0], hint.path[0][1], '#ffea00', 1.15);
+  if (reshuffled) {
+    renderer.spawnPopup('🔀 RE-MÉLANGE !', 1.4, 2.5, '#00f5ff', 1.05);
+  }
+  const label = hint.hitsIce ? `💡❄️ ${hint.word}` : `💡 ${hint.word}`;
+  renderer.spawnPopup(label, hint.path[0][0], hint.path[0][1], '#ffea00', 1.15);
   state.hintTimer = setTimeout(() => {
     state.hintPath = null;
-  }, 3000);
+  }, 3500);
   updateHUD();
 });
 
