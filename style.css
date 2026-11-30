@@ -875,6 +875,42 @@ body {
   color: var(--neon-gold);
 }
 
+.levels-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-glass);
+}
+
+.danger-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 42, 85, 0.45);
+  background: rgba(255, 42, 85, 0.12);
+  color: #fda4af;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.danger-btn:hover {
+  background: rgba(255, 42, 85, 0.22);
+}
+
+.danger-btn:active {
+  transform: scale(0.97);
+}
+
+.danger-btn.armed {
+  background: rgba(255, 42, 85, 0.88);
+  border-color: #fecdd3;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 42, 85, 0.6);
+  animation: pulseLow 0.6s ease-in-out infinite alternate;
+}
+
 .help-list {
   padding-left: 18px;
   display: flex;

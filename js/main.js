@@ -1015,7 +1015,25 @@ hintBtn.addEventListener('click', () => {
 });
 
 // --- Sélecteur de Niveaux ---
+const resetLevelsBtn = document.getElementById('resetLevelsBtn');
+let resetArmTimer = null;
+
+function disarmResetButton() {
+  clearTimeout(resetArmTimer);
+  resetArmTimer = null;
+  if (resetLevelsBtn) {
+    resetLevelsBtn.classList.remove('armed');
+    resetLevelsBtn.textContent = '🗑️ Réinitialiser les niveaux';
+  }
+}
+
+function closeLevelsModal() {
+  disarmResetButton();
+  levelsModal.classList.remove('open');
+}
+
 function openLevelsModal() {
+  disarmResetButton();
   levelsGrid.innerHTML = '';
   const maxShow = Math.max(12, progress.highestUnlocked + 2);
   for (let i = 1; i <= maxShow; i++) {
@@ -1030,7 +1048,7 @@ function openLevelsModal() {
     btn.innerHTML = `<span class="lvl-num">${i}</span><span class="lvl-stars">${starsHtml}</span>`;
     if (unlocked) {
       btn.addEventListener('click', () => {
-        levelsModal.classList.remove('open');
+        closeLevelsModal();
         startLevel(i);
       });
     }
@@ -1039,11 +1057,37 @@ function openLevelsModal() {
   levelsModal.classList.add('open');
 }
 
+resetLevelsBtn?.addEventListener('click', () => {
+  if (!resetLevelsBtn.classList.contains('armed')) {
+    resetLevelsBtn.classList.add('armed');
+    resetLevelsBtn.textContent = '⚠️ Cliquer encore pour tout effacer';
+    sound.warn();
+    resetArmTimer = setTimeout(disarmResetButton, 3500);
+    return;
+  }
+
+  disarmResetButton();
+  progress.highestUnlocked = 1;
+  progress.stars = {};
+  progress.bestScores = {};
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch { }
+  saveProgress();
+
+  closeLevelsModal();
+  state.levelNum = 1;
+  updateIntroOverlay();
+  startLevel(1);
+  sound.shuffle();
+  renderer.spawnPopup('🔄 PROGRESSION RÉINITIALISÉE', 2.5, 2.5, '#00f5ff', 1.05);
+});
+
 document.getElementById('levelsBtn').addEventListener('click', openLevelsModal);
 document.getElementById('introLevelsBtn').addEventListener('click', openLevelsModal);
-document.getElementById('closeLevelsBtn').addEventListener('click', () => levelsModal.classList.remove('open'));
+document.getElementById('closeLevelsBtn').addEventListener('click', closeLevelsModal);
 levelsModal.addEventListener('click', (e) => {
-  if (e.target === levelsModal) levelsModal.classList.remove('open');
+  if (e.target === levelsModal) closeLevelsModal();
 });
 
 // --- Boutons Overlays, Son & Aide ---
