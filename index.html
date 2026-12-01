@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=38" />
+  <link rel="stylesheet" href="style.css?v=39" />
 </head>
 
 <body>
@@ -65,14 +65,14 @@
 
     <!-- Colonne de jeu centrée et collée -->
     <main class="play-column">
-      <!-- Bandeau des mots validés (avec définitions Wiktionnaire au clic/survol) -->
-      <div class="words-bar" id="wordsBar">
-        <span class="mword-empty">Mots validés — clique ou survole pour la définition…</span>
-      </div>
-
-      <!-- Pilule du mot en cours de tracé -->
-      <div class="live-word-pill" id="liveWordPill">
-        <span class="live-hint">Glisse sur 3+ lettres voisines pour former un mot</span>
+      <!-- Bandeau unifié : mots validés au repos, mot en cours / indice pendant l'action -->
+      <div class="word-strip" id="wordStrip">
+        <div class="words-bar" id="wordsBar">
+          <span class="mword-empty">Mots validés — clique pour la définition…</span>
+        </div>
+        <div class="live-word-pill" id="liveWordPill">
+          <span class="live-hint">Glisse sur 3+ lettres voisines pour former un mot</span>
+        </div>
       </div>
 
       <!-- Grille 6×6 carrée exacte -->
@@ -230,7 +230,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=38"></script>
+  <script type="module" src="js/main.js?v=39"></script>
 </body>
 
 </html>

@@ -5,12 +5,13 @@ import {
   scoreTrace,
   findHintWord
 } from './words.js?v=36';
-import { Renderer } from './renderer.js?v=36';
+import { Renderer } from './renderer.js?v=39';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=34';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 260;
+const HINT_DURATION_MS = 6500;
 const STORAGE_KEY = 'motris3_progress';
 
 // Éléments DOM
@@ -32,6 +33,7 @@ const starMarks = [
   document.getElementById('starMark3')
 ];
 
+const wordStrip = document.getElementById('wordStrip');
 const wordsBar = document.getElementById('wordsBar');
 const liveWordPill = document.getElementById('liveWordPill');
 const shuffleBtn = document.getElementById('shuffleBtn');
@@ -122,6 +124,10 @@ const state = {
   tracePath: [],
   traceValid: false,
   hintPath: null,
+  hintWord: '',
+  hintHitsIce: false,
+  hintStart: 0,
+  hintDurationMs: HINT_DURATION_MS,
   hintTimer: null,
 
   clearingSet: null,
@@ -130,6 +136,8 @@ const state = {
   clearingProgress: 0,
   dirty: true,
   lastPulseDraw: 0,
+  lastHintDraw: 0,
+  wasInPulseWindow: false,
   lastTime: 0
 };
 
@@ -412,27 +420,46 @@ function getTracedWord() {
   return state.tracePath.map(([r, c]) => state.grid[r][c]?.letter || '').join('');
 }
 
+let invalidShakeTimer = null;
+
 function updateLivePill(invalidShake = false) {
   if (invalidShake) {
-    liveWordPill.classList.remove('valid', 'invalid');
+    clearTimeout(invalidShakeTimer);
+    wordStrip?.classList.add('show-live');
+    liveWordPill.classList.remove('valid', 'invalid', 'hint-active');
     void liveWordPill.offsetWidth;
     liveWordPill.classList.add('invalid');
+    invalidShakeTimer = setTimeout(() => {
+      if (state.tracePath.length === 0) updateLivePill();
+    }, 420);
     return;
   }
+  clearTimeout(invalidShakeTimer);
   liveWordPill.classList.remove('invalid');
 
   const minLen = state.levelCfg?.minWordLen || 3;
   if (state.tracePath.length === 0) {
     liveWordPill.classList.remove('valid', 'active');
-    liveWordPill.innerHTML = `<span class="live-hint">Glisse sur ${minLen}+ lettres voisines pour former un mot</span>`;
+    if (state.hintWord) {
+      liveWordPill.classList.add('hint-active');
+      wordStrip?.classList.add('show-live');
+      const icon = state.hintHitsIce ? '💡❄️' : '💡';
+      liveWordPill.innerHTML = `<span class="live-hint-word">${icon} Indice : <strong>${state.hintWord}</strong></span>`;
+    } else {
+      liveWordPill.classList.remove('hint-active');
+      wordStrip?.classList.remove('show-live');
+      liveWordPill.innerHTML = `<span class="live-hint">Glisse sur ${minLen}+ lettres voisines pour former un mot</span>`;
+    }
     return;
   }
 
   const word = getTracedWord();
   const valid = isValidWord(word, minLen);
   state.traceValid = valid;
+  liveWordPill.classList.remove('hint-active');
   liveWordPill.classList.add('active');
   liveWordPill.classList.toggle('valid', valid);
+  wordStrip?.classList.add('show-live');
 
   if (valid) {
     const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
@@ -498,8 +525,9 @@ window.addEventListener('pointerdown', (e) => {
 });
 
 function renderWordsBar() {
+  wordStrip?.classList.toggle('has-words', state.validatedWords.length > 0);
   if (state.validatedWords.length === 0) {
-    wordsBar.innerHTML = '<span class="mword-empty">Mots validés — clique ou survole pour la définition…</span>';
+    wordsBar.innerHTML = '<span class="mword-empty">Mots validés — clique pour la définition…</span>';
     return;
   }
   wordsBar.innerHTML = '';
@@ -546,8 +574,11 @@ function getCellFromPointer(clientX, clientY, requireTightHitbox = false) {
 
 function clearHint() {
   clearTimeout(state.hintTimer);
-  if (state.hintPath) {
+  if (state.hintPath || state.hintWord) {
     state.hintPath = null;
+    state.hintWord = '';
+    state.hintHitsIce = false;
+    updateLivePill();
     markDirty();
   }
 }
@@ -562,7 +593,6 @@ gameCanvas.addEventListener('pointerdown', (e) => {
   if (!state.grid[r][c] || state.grid[r][c].stone) return;
 
   e.preventDefault();
-  clearHint();
   state.isTracing = true;
   state.tracePath = [[r, c]];
   gameCanvas.setPointerCapture?.(e.pointerId);
@@ -642,6 +672,7 @@ window.addEventListener('pointercancel', handleTraceRelease);
 
 // --- Validation d'un mot, explosions & forge de bonus ---
 function submitValidWord(word, path) {
+  clearHint();
   state.tracePath = [];
   state.traceValid = false;
   state.movesLeft = Math.max(0, state.movesLeft - 1);
@@ -1051,16 +1082,18 @@ hintBtn.addEventListener('click', () => {
   state.hintsLeft--;
   clearHint();
   state.hintPath = hint.path;
+  state.hintWord = hint.word;
+  state.hintHitsIce = Boolean(hint.hitsIce);
+  state.hintStart = performance.now();
+  state.hintDurationMs = HINT_DURATION_MS;
   sound.selectLetter(3);
   if (reshuffled) {
     renderer.spawnPopup('🔀 RE-MÉLANGE !', 1.4, 2.5, '#00f5ff', 1.05);
   }
-  const label = hint.hitsIce ? `💡❄️ ${hint.word}` : `💡 ${hint.word}`;
-  renderer.spawnPopup(label, hint.path[0][0], hint.path[0][1], '#ffea00', 1.15);
+  updateLivePill();
   state.hintTimer = setTimeout(() => {
-    state.hintPath = null;
-    markDirty();
-  }, 3500);
+    clearHint();
+  }, HINT_DURATION_MS);
   updateHUD();
   markDirty();
 });
@@ -1194,15 +1227,20 @@ function loop(now) {
     const hasHint = Boolean(state.hintPath);
     const hasPulse = !activeAnim && !state.isTracing && renderer.hasIdlePulseTiles(state.grid);
 
-    // Au repos : ~20 FPS seulement si des tuiles bonus pulsent, 0 FPS si totalement statique
-    const pulseReady = hasPulse && (now - state.lastPulseDraw >= 50);
+    // Au repos : ~25 FPS uniquement pendant la fenêtre discrète (560 ms toutes les 3,6 s), 0 FPS le reste du temps
+    const inPulse = hasPulse && renderer.isInPowerPulseWindow(now);
+    const pulseEndFlush = state.wasInPulseWindow && !inPulse;
+    state.wasInPulseWindow = inPulse;
+    const pulseReady = (inPulse && (now - state.lastPulseDraw >= 40)) || pulseEndFlush;
+    const hintReady = hasHint && (now - state.lastHintDraw >= 33);
 
-    if (state.dirty || activeAnim || hasHint || state.isTracing || pulseReady) {
+    if (state.dirty || activeAnim || hintReady || state.isTracing || pulseReady) {
       if (activeAnim) renderer.updateEffects(dtScale);
       if (activeAnim) renderer.updateGridPhysics(state.grid, dtScale);
       renderer.render(state, now);
       state.dirty = false;
       if (pulseReady) state.lastPulseDraw = now;
+      if (hintReady) state.lastHintDraw = now;
     }
   } catch (err) {
     console.error('Erreur Motris:', err);

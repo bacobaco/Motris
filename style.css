@@ -113,7 +113,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.hud-value.accent { color: var(--neon-gold); }
+.hud-value.accent {
+  color: var(--neon-gold);
+}
 
 .moves-val.low {
   color: var(--neon-red);
@@ -121,8 +123,13 @@ body {
 }
 
 @keyframes pulseLow {
-  0% { transform: scale(1); }
-  100% { transform: scale(1.1); }
+  0% {
+    transform: scale(1);
+  }
+
+  100% {
+    transform: scale(1.1);
+  }
 }
 
 .header-actions {
@@ -145,8 +152,13 @@ body {
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
-.icon-btn:hover { background: rgba(51, 65, 85, 0.9); }
-.icon-btn:active { transform: scale(0.92); }
+.icon-btn:hover {
+  background: rgba(51, 65, 85, 0.9);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
 
 /* Barre d'objectifs + étoiles + Fièvre */
 .goal-bar {
@@ -248,7 +260,7 @@ body {
   font-weight: 800;
 }
 
-.fever-pill > span:first-child {
+.fever-pill>span:first-child {
   font-size: 1.22rem;
   line-height: 1;
 }
@@ -284,7 +296,31 @@ body {
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  --board-size: min(100%, calc(100dvh - 255px));
+  --board-size: min(100%, calc(100dvh - 210px));
+}
+
+/* Bandeau unifié mots validés / mot en cours (1 ligne en portrait/mobile) */
+.word-strip {
+  width: var(--board-size);
+  flex-shrink: 0;
+}
+
+.word-strip .words-bar {
+  width: 100%;
+  display: none;
+}
+
+.word-strip .live-word-pill {
+  width: 100%;
+  display: flex;
+}
+
+.word-strip.has-words:not(.show-live) .words-bar {
+  display: flex;
+}
+
+.word-strip.has-words:not(.show-live) .live-word-pill {
+  display: none;
 }
 
 /* Bandeau des mots validés */
@@ -303,7 +339,9 @@ body {
   border: 1px solid var(--border-glass);
 }
 
-.words-bar::-webkit-scrollbar { display: none; }
+.words-bar::-webkit-scrollbar {
+  display: none;
+}
 
 .mword-empty {
   font-size: 0.86rem;
@@ -359,6 +397,23 @@ body {
   background: rgba(0, 255, 136, 0.18);
 }
 
+.live-word-pill.hint-active {
+  border-color: var(--neon-gold);
+  background: rgba(255, 234, 0, 0.16);
+}
+
+.live-hint-word {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.live-hint-word strong {
+  color: #ffffff;
+  font-size: 1.16rem;
+  letter-spacing: 0.08em;
+}
+
 .live-word-pill.invalid {
   border-color: var(--neon-red);
   background: rgba(255, 42, 85, 0.22);
@@ -366,9 +421,19 @@ body {
 }
 
 @keyframes shakePill {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-6px);
+  }
+
+  75% {
+    transform: translateX(6px);
+  }
 }
 
 .live-hint {
@@ -439,8 +504,15 @@ body {
   transition: transform 0.12s ease, opacity 0.15s ease;
 }
 
-.tool-btn:active { transform: scale(0.95); }
-.tool-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+.tool-btn:active {
+  transform: scale(0.95);
+}
+
+.tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
 
 .shuffle-btn {
   border-color: rgba(0, 245, 255, 0.5);
@@ -468,7 +540,9 @@ body {
   z-index: 10;
 }
 
-.overlay.active { display: flex; }
+.overlay.active {
+  display: flex;
+}
 
 .overlay-card {
   width: 100%;
@@ -486,7 +560,9 @@ body {
   letter-spacing: 0.05em;
 }
 
-.fail-title { color: #fda4af; }
+.fail-title {
+  color: #fda4af;
+}
 
 .hero-title {
   font-size: 2.85rem;
@@ -514,7 +590,10 @@ body {
   gap: 8px;
 }
 
-.level-preview-box strong { color: var(--neon-cyan); font-size: 1.12rem; }
+.level-preview-box strong {
+  color: var(--neon-cyan);
+  font-size: 1.12rem;
+}
 
 .preview-chips {
   display: flex;
@@ -557,8 +636,15 @@ body {
   gap: 3px;
 }
 
-.next-level-box strong { font-size: 0.96rem; color: var(--neon-cyan); }
-.next-level-box span { font-size: 0.84rem; color: #dbe7f5; }
+.next-level-box strong {
+  font-size: 0.96rem;
+  color: var(--neon-cyan);
+}
+
+.next-level-box span {
+  font-size: 0.84rem;
+  color: #dbe7f5;
+}
 
 .intro-actions {
   display: grid;
@@ -581,7 +667,9 @@ body {
   transition: transform 0.12s ease;
 }
 
-.primary-btn:active { transform: scale(0.96); }
+.primary-btn:active {
+  transform: scale(0.96);
+}
 
 .secondary-btn {
   width: 100%;
@@ -605,15 +693,23 @@ body {
   line-height: 1;
 }
 
-.win-star { color: rgba(148, 163, 184, 0.25); }
+.win-star {
+  color: rgba(148, 163, 184, 0.25);
+}
+
 .win-star.lit {
   color: var(--neon-gold);
   animation: popStar 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes popStar {
-  0% { transform: scale(0.3) rotate(-25deg); }
-  100% { transform: scale(1) rotate(0); }
+  0% {
+    transform: scale(0.3) rotate(-25deg);
+  }
+
+  100% {
+    transform: scale(1) rotate(0);
+  }
 }
 
 .stats-grid {
@@ -632,12 +728,36 @@ body {
   gap: 4px;
 }
 
-.stat-box.full { grid-column: span 2; }
-.stat-label { font-size: 0.76rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.stat-num { font-size: 1.32rem; font-weight: 900; }
-.stat-num.accent { color: var(--neon-gold); }
-.stat-num.green { color: var(--neon-green); }
-.stat-num.sub { font-size: 0.98rem; font-weight: 700; color: #e2e8f0; }
+.stat-box.full {
+  grid-column: span 2;
+}
+
+.stat-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.stat-num {
+  font-size: 1.32rem;
+  font-weight: 900;
+}
+
+.stat-num.accent {
+  color: var(--neon-gold);
+}
+
+.stat-num.green {
+  color: var(--neon-green);
+}
+
+.stat-num.sub {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
 
 /* Info-bulle définition Wiktionnaire */
 .def-popover {
@@ -656,18 +776,59 @@ body {
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
-.def-popover.visible { opacity: 1; transform: translateY(0); }
-.def-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
-.def-pop-head strong { font-size: 0.98rem; font-weight: 900; color: var(--neon-gold); text-transform: uppercase; }
-.def-pop-pos {
-  font-size: 0.68rem; font-weight: 800; color: var(--neon-cyan);
-  background: rgba(0, 245, 255, 0.14); border: 1px solid rgba(0, 245, 255, 0.35);
-  padding: 2px 7px; border-radius: 999px;
+.def-popover.visible {
+  opacity: 1;
+  transform: translateY(0);
 }
-.def-pop-text { font-size: 0.82rem; line-height: 1.4; color: #e2e8f0; }
-.def-pop-inf { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(0, 245, 255, 0.25); }
-.def-pop-inf-head { font-size: 0.74rem; font-weight: 700; color: var(--neon-cyan); margin-bottom: 3px; }
-.def-pop-inf-head strong { color: var(--neon-gold); text-transform: uppercase; }
+
+.def-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.def-pop-head strong {
+  font-size: 0.98rem;
+  font-weight: 900;
+  color: var(--neon-gold);
+  text-transform: uppercase;
+}
+
+.def-pop-pos {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--neon-cyan);
+  background: rgba(0, 245, 255, 0.14);
+  border: 1px solid rgba(0, 245, 255, 0.35);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.def-pop-text {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #e2e8f0;
+}
+
+.def-pop-inf {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(0, 245, 255, 0.25);
+}
+
+.def-pop-inf-head {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  margin-bottom: 3px;
+}
+
+.def-pop-inf-head strong {
+  color: var(--neon-gold);
+  text-transform: uppercase;
+}
 
 /* Modales Niveaux & Aide */
 .modal-backdrop {
@@ -681,7 +842,9 @@ body {
   z-index: 60;
 }
 
-.modal-backdrop.open { display: flex; }
+.modal-backdrop.open {
+  display: flex;
+}
 
 .modal-card {
   width: 100%;
@@ -706,7 +869,10 @@ body {
   gap: 10px;
 }
 
-.modal-header h3 { font-size: 1.32rem; font-weight: 900; }
+.modal-header h3 {
+  font-size: 1.32rem;
+  font-weight: 900;
+}
 
 .modal-title-group {
   display: flex;
@@ -744,10 +910,26 @@ body {
   gap: 4px;
 }
 
-.lvl-tile.unlocked { border-color: rgba(0, 245, 255, 0.45); background: rgba(0, 245, 255, 0.1); }
-.lvl-tile.current { border-color: var(--neon-gold); }
-.lvl-tile.locked { opacity: 0.42; cursor: not-allowed; }
-.lvl-num { font-size: 1.38rem; font-weight: 900; line-height: 1.1; }
+.lvl-tile.unlocked {
+  border-color: rgba(0, 245, 255, 0.45);
+  background: rgba(0, 245, 255, 0.1);
+}
+
+.lvl-tile.current {
+  border-color: var(--neon-gold);
+}
+
+.lvl-tile.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.lvl-num {
+  font-size: 1.38rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
 .lvl-name {
   font-size: 0.76rem;
   font-weight: 700;
@@ -757,8 +939,16 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lvl-stars { font-size: 0.98rem; color: rgba(148, 163, 184, 0.4); }
-.lvl-stars .lit { color: var(--neon-gold); }
+
+.lvl-stars {
+  font-size: 0.98rem;
+  color: rgba(148, 163, 184, 0.4);
+}
+
+.lvl-stars .lit {
+  color: var(--neon-gold);
+}
+
 .lvl-meta {
   font-size: 0.74rem;
   font-weight: 800;
@@ -787,8 +977,14 @@ body {
   transition: background 0.14s ease, transform 0.12s ease;
 }
 
-.danger-btn:hover { background: rgba(255, 42, 85, 0.24); }
-.danger-btn:active { transform: scale(0.97); }
+.danger-btn:hover {
+  background: rgba(255, 42, 85, 0.24);
+}
+
+.danger-btn:active {
+  transform: scale(0.97);
+}
+
 .danger-btn.armed {
   background: rgba(255, 42, 85, 0.9);
   border-color: #fecdd3;
@@ -808,67 +1004,270 @@ body {
   color: #dbe7f5;
 }
 
-.help-list strong { color: var(--text-main); }
+.help-list strong {
+  color: var(--text-main);
+}
 
 /* Smartphones (compact mais lisible) */
 @media (max-width: 520px) {
-  .app-shell { padding: 5px 6px; gap: 4px; }
-  .brand-logo { font-size: 1.15rem; }
-  .brand-badge { font-size: 0.76rem; padding: 3px 8px; }
-  .hud-pill { padding: 2px 8px; min-width: 54px; }
-  .hud-label { font-size: 0.6rem; }
-  .hud-value { font-size: 1.04rem; }
-  .icon-btn { width: 35px; height: 35px; font-size: 1.08rem; }
-  .goal-bar { padding: 5px 8px; gap: 5px 7px; }
-  .goal-progress-wrap { flex: 1 1 160px; gap: 6px; }
-  .goal-track { height: 12px; }
-  .star-mark { font-size: 0.95rem; }
-  .goal-score-text { font-size: 0.82rem; }
-  .sub-goal-chip, .minlen-chip { font-size: 0.78rem; padding: 2px 8px; }
-  .fever-pill > span:first-child { font-size: 1.05rem; }
-  .fever-track { width: 38px; height: 8px; }
-  .fever-text { font-size: 0.78rem; }
-  .play-column { --board-size: min(100%, calc(100dvh - 208px)); gap: 4px; }
-  .words-bar { min-height: 32px; padding: 4px 8px; }
-  .mword-chip { font-size: 0.8rem; padding: 3px 9px; }
-  .mword-empty { font-size: 0.78rem; }
-  .live-word-pill { min-height: 34px; padding: 4px 10px; }
-  .live-word { font-size: 1.1rem; }
-  .live-pts { font-size: 0.94rem; }
-  .live-hint { font-size: 0.8rem; }
-  .board-frame { padding: 4px; border-radius: 16px; }
-  #gameCanvas { border-radius: 12px; }
-  .tool-btn { padding: 9px 10px; font-size: 0.88rem; }
+  .app-shell {
+    padding: 5px 6px;
+    gap: 4px;
+  }
 
-  .overlay { padding: 10px 12px; }
-  .overlay-card { gap: 7px; }
-  .overlay-card h2 { font-size: 1.25rem; }
-  .hero-title { font-size: 1.95rem; }
-  .hero-sub { font-size: 0.8rem; line-height: 1.3; }
-  .level-preview-box { padding: 7px 9px; gap: 5px; }
-  .level-preview-box strong { font-size: 0.9rem; }
-  .preview-chip { font-size: 0.72rem; padding: 2px 7px; }
-  .intro-tips { font-size: 0.74rem; padding: 5px 8px; }
-  .win-stars { font-size: 2.05rem; gap: 8px; }
-  .stats-grid { gap: 6px; }
-  .stat-box { padding: 6px 6px; }
-  .stat-label { font-size: 0.62rem; }
-  .stat-num { font-size: 0.98rem; }
-  .stat-num.sub { font-size: 0.8rem; }
-  .next-level-box { padding: 6px 9px; }
-  .next-level-box strong { font-size: 0.82rem; }
-  .next-level-box span { font-size: 0.72rem; }
-  .primary-btn { padding: 10px 12px; font-size: 0.96rem; }
-  .secondary-btn { padding: 8px 10px; font-size: 0.84rem; }
-  .modal-card { max-width: 96vw; padding: 14px; border-radius: 18px; }
-  .modal-header h3 { font-size: 1.12rem; }
-  .levels-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
-  .lvl-tile { padding: 9px 5px; }
-  .lvl-num { font-size: 1.18rem; }
-  .lvl-name { font-size: 0.68rem; }
-  .lvl-stars { font-size: 0.85rem; }
-  .lvl-meta { font-size: 0.66rem; }
-  .help-list { font-size: 0.88rem; gap: 9px; }
+  .brand-logo {
+    font-size: 1.15rem;
+  }
+
+  .brand-badge {
+    font-size: 0.76rem;
+    padding: 3px 8px;
+  }
+
+  .hud-pill {
+    padding: 2px 8px;
+    min-width: 54px;
+  }
+
+  .hud-label {
+    font-size: 0.6rem;
+  }
+
+  .hud-value {
+    font-size: 1.04rem;
+  }
+
+  .icon-btn {
+    width: 35px;
+    height: 35px;
+    font-size: 1.08rem;
+  }
+
+  .goal-bar {
+    padding: 5px 8px;
+    gap: 5px 7px;
+  }
+
+  .goal-progress-wrap {
+    flex: 1 1 160px;
+    gap: 6px;
+  }
+
+  .goal-track {
+    height: 12px;
+  }
+
+  .star-mark {
+    font-size: 0.95rem;
+  }
+
+  .goal-score-text {
+    font-size: 0.82rem;
+  }
+
+  .sub-goal-chip,
+  .minlen-chip {
+    font-size: 0.78rem;
+    padding: 2px 8px;
+  }
+
+  .fever-pill>span:first-child {
+    font-size: 1.05rem;
+  }
+
+  .fever-track {
+    width: 38px;
+    height: 8px;
+  }
+
+  .fever-text {
+    font-size: 0.78rem;
+  }
+
+  .play-column {
+    --board-size: min(100%, calc(100dvh - 170px));
+    gap: 4px;
+  }
+
+  .words-bar {
+    min-height: 32px;
+    padding: 4px 8px;
+  }
+
+  .mword-chip {
+    font-size: 0.8rem;
+    padding: 3px 9px;
+  }
+
+  .mword-empty {
+    font-size: 0.78rem;
+  }
+
+  .live-word-pill {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  .live-word {
+    font-size: 1.1rem;
+  }
+
+  .live-pts {
+    font-size: 0.94rem;
+  }
+
+  .live-hint {
+    font-size: 0.8rem;
+  }
+
+  .live-hint-word {
+    font-size: 0.9rem;
+  }
+
+  .live-hint-word strong {
+    font-size: 1.02rem;
+  }
+
+  .board-frame {
+    padding: 4px;
+    border-radius: 16px;
+  }
+
+  #gameCanvas {
+    border-radius: 12px;
+  }
+
+  .tool-btn {
+    padding: 9px 10px;
+    font-size: 0.88rem;
+  }
+
+  .overlay {
+    padding: 10px 12px;
+  }
+
+  .overlay-card {
+    gap: 7px;
+  }
+
+  .overlay-card h2 {
+    font-size: 1.25rem;
+  }
+
+  .hero-title {
+    font-size: 1.95rem;
+  }
+
+  .hero-sub {
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .level-preview-box {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+
+  .level-preview-box strong {
+    font-size: 0.9rem;
+  }
+
+  .preview-chip {
+    font-size: 0.72rem;
+    padding: 2px 7px;
+  }
+
+  .intro-tips {
+    font-size: 0.74rem;
+    padding: 5px 8px;
+  }
+
+  .win-stars {
+    font-size: 2.05rem;
+    gap: 8px;
+  }
+
+  .stats-grid {
+    gap: 6px;
+  }
+
+  .stat-box {
+    padding: 6px 6px;
+  }
+
+  .stat-label {
+    font-size: 0.62rem;
+  }
+
+  .stat-num {
+    font-size: 0.98rem;
+  }
+
+  .stat-num.sub {
+    font-size: 0.8rem;
+  }
+
+  .next-level-box {
+    padding: 6px 9px;
+  }
+
+  .next-level-box strong {
+    font-size: 0.82rem;
+  }
+
+  .next-level-box span {
+    font-size: 0.72rem;
+  }
+
+  .primary-btn {
+    padding: 10px 12px;
+    font-size: 0.96rem;
+  }
+
+  .secondary-btn {
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+
+  .modal-card {
+    max-width: 96vw;
+    padding: 14px;
+    border-radius: 18px;
+  }
+
+  .modal-header h3 {
+    font-size: 1.12rem;
+  }
+
+  .levels-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .lvl-tile {
+    padding: 9px 5px;
+  }
+
+  .lvl-num {
+    font-size: 1.18rem;
+  }
+
+  .lvl-name {
+    font-size: 0.68rem;
+  }
+
+  .lvl-stars {
+    font-size: 0.85rem;
+  }
+
+  .lvl-meta {
+    font-size: 0.66rem;
+  }
+
+  .help-list {
+    font-size: 0.88rem;
+    gap: 9px;
+  }
 }
 
 /* Tablettes Portrait : plus large, icônes et écritures très lisibles */
@@ -878,68 +1277,278 @@ body {
     padding: 12px 16px;
     gap: 8px;
   }
-  .brand-logo { font-size: 2.05rem; }
-  .brand-badge { font-size: 1.05rem; padding: 5px 14px; }
-  .hud-pills { gap: 8px; }
-  .hud-pill { padding: 6px 16px; min-width: 96px; }
-  .hud-label { font-size: 0.85rem; }
-  .hud-value { font-size: 1.72rem; }
-  .icon-btn { width: 52px; height: 52px; font-size: 1.55rem; border-radius: 13px; }
-  .goal-bar { flex-wrap: wrap; padding: 10px 14px; gap: 9px 12px; }
-  .goal-progress-wrap { flex: 1 1 100%; gap: 12px; }
-  .goal-track { height: 18px; }
-  .star-mark { font-size: 1.4rem; }
-  .goal-score-text { font-size: 1.2rem; }
-  .sub-goal-chip, .minlen-chip { font-size: 1.08rem; padding: 5px 14px; }
-  .fever-pill { margin-left: auto; font-size: 1.1rem; gap: 8px; }
-  .fever-pill > span:first-child { font-size: 1.45rem; }
-  .fever-track { width: 68px; height: 13px; }
-  .fever-text { font-size: 1.06rem; }
-  .play-column {
-    --board-size: min(100%, calc(100dvh - 365px));
+
+  .brand-logo {
+    font-size: 2.05rem;
+  }
+
+  .brand-badge {
+    font-size: 1.05rem;
+    padding: 5px 14px;
+  }
+
+  .hud-pills {
     gap: 8px;
   }
-  .words-bar { min-height: 46px; padding: 6px 12px; gap: 8px; }
-  .mword-chip { font-size: 1.04rem; padding: 5px 13px; }
-  .mword-chip span { font-size: 0.92rem; }
-  .mword-empty { font-size: 0.98rem; }
-  .live-word-pill { min-height: 50px; padding: 7px 18px; }
-  .live-word { font-size: 1.58rem; }
-  .live-pts { font-size: 1.3rem; }
-  .live-hint { font-size: 1.05rem; }
-  .tool-btn { padding: 14px 18px; font-size: 1.2rem; }
 
-  .overlay { padding: 26px 30px; }
-  .overlay-card { max-width: 560px; gap: 18px; }
-  .overlay-card h2 { font-size: 2.1rem; }
-  .hero-title { font-size: 3.6rem; }
-  .hero-sub { font-size: 1.2rem; }
-  .level-preview-box { padding: 16px 18px; gap: 10px; }
-  .level-preview-box strong { font-size: 1.32rem; }
-  .preview-chip { font-size: 1rem; padding: 5px 13px; }
-  .intro-tips { font-size: 1.04rem; padding: 11px 16px; }
-  .win-stars { font-size: 4rem; gap: 18px; }
-  .stats-grid { gap: 12px; }
-  .stat-box { padding: 14px 12px; }
-  .stat-label { font-size: 0.88rem; }
-  .stat-num { font-size: 1.62rem; }
-  .stat-num.sub { font-size: 1.12rem; }
-  .next-level-box { padding: 13px 16px; gap: 5px; }
-  .next-level-box strong { font-size: 1.14rem; }
-  .next-level-box span { font-size: 0.98rem; }
-  .primary-btn { padding: 17px 20px; font-size: 1.38rem; }
-  .secondary-btn { padding: 14px 16px; font-size: 1.15rem; }
-  .modal-card { max-width: min(92vw, 760px); padding: 24px; }
-  .modal-header h3 { font-size: 1.65rem; }
-  .modal-summary { font-size: 1.04rem; }
-  .levels-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .lvl-tile { padding: 16px 10px; gap: 6px; }
-  .lvl-num { font-size: 1.7rem; }
-  .lvl-name { font-size: 0.9rem; }
-  .lvl-stars { font-size: 1.22rem; }
-  .lvl-meta { font-size: 0.88rem; }
-  .danger-btn { padding: 14px 16px; font-size: 1.12rem; }
-  .help-list { font-size: 1.14rem; gap: 15px; }
+  .hud-pill {
+    padding: 6px 16px;
+    min-width: 96px;
+  }
+
+  .hud-label {
+    font-size: 0.85rem;
+  }
+
+  .hud-value {
+    font-size: 1.72rem;
+  }
+
+  .icon-btn {
+    width: 52px;
+    height: 52px;
+    font-size: 1.55rem;
+    border-radius: 13px;
+  }
+
+  .goal-bar {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 9px 12px;
+  }
+
+  .goal-progress-wrap {
+    flex: 1 1 100%;
+    gap: 12px;
+  }
+
+  .goal-track {
+    height: 18px;
+  }
+
+  .star-mark {
+    font-size: 1.4rem;
+  }
+
+  .goal-score-text {
+    font-size: 1.2rem;
+  }
+
+  .sub-goal-chip,
+  .minlen-chip {
+    font-size: 1.08rem;
+    padding: 5px 14px;
+  }
+
+  .fever-pill {
+    margin-left: auto;
+    font-size: 1.1rem;
+    gap: 8px;
+  }
+
+  .fever-pill>span:first-child {
+    font-size: 1.45rem;
+  }
+
+  .fever-track {
+    width: 68px;
+    height: 13px;
+  }
+
+  .fever-text {
+    font-size: 1.06rem;
+  }
+
+  .play-column {
+    --board-size: min(100%, calc(100dvh - 308px));
+    gap: 8px;
+  }
+
+  .words-bar {
+    min-height: 46px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .mword-chip {
+    font-size: 1.04rem;
+    padding: 5px 13px;
+  }
+
+  .mword-chip span {
+    font-size: 0.92rem;
+  }
+
+  .mword-empty {
+    font-size: 0.98rem;
+  }
+
+  .live-word-pill {
+    min-height: 50px;
+    padding: 7px 18px;
+  }
+
+  .live-word {
+    font-size: 1.58rem;
+  }
+
+  .live-pts {
+    font-size: 1.3rem;
+  }
+
+  .live-hint {
+    font-size: 1.05rem;
+  }
+
+  .live-hint-word {
+    font-size: 1.24rem;
+  }
+
+  .live-hint-word strong {
+    font-size: 1.44rem;
+  }
+
+  .tool-btn {
+    padding: 14px 18px;
+    font-size: 1.2rem;
+  }
+
+  .overlay {
+    padding: 26px 30px;
+  }
+
+  .overlay-card {
+    max-width: 560px;
+    gap: 18px;
+  }
+
+  .overlay-card h2 {
+    font-size: 2.1rem;
+  }
+
+  .hero-title {
+    font-size: 3.6rem;
+  }
+
+  .hero-sub {
+    font-size: 1.2rem;
+  }
+
+  .level-preview-box {
+    padding: 16px 18px;
+    gap: 10px;
+  }
+
+  .level-preview-box strong {
+    font-size: 1.32rem;
+  }
+
+  .preview-chip {
+    font-size: 1rem;
+    padding: 5px 13px;
+  }
+
+  .intro-tips {
+    font-size: 1.04rem;
+    padding: 11px 16px;
+  }
+
+  .win-stars {
+    font-size: 4rem;
+    gap: 18px;
+  }
+
+  .stats-grid {
+    gap: 12px;
+  }
+
+  .stat-box {
+    padding: 14px 12px;
+  }
+
+  .stat-label {
+    font-size: 0.88rem;
+  }
+
+  .stat-num {
+    font-size: 1.62rem;
+  }
+
+  .stat-num.sub {
+    font-size: 1.12rem;
+  }
+
+  .next-level-box {
+    padding: 13px 16px;
+    gap: 5px;
+  }
+
+  .next-level-box strong {
+    font-size: 1.14rem;
+  }
+
+  .next-level-box span {
+    font-size: 0.98rem;
+  }
+
+  .primary-btn {
+    padding: 17px 20px;
+    font-size: 1.38rem;
+  }
+
+  .secondary-btn {
+    padding: 14px 16px;
+    font-size: 1.15rem;
+  }
+
+  .modal-card {
+    max-width: min(92vw, 760px);
+    padding: 24px;
+  }
+
+  .modal-header h3 {
+    font-size: 1.65rem;
+  }
+
+  .modal-summary {
+    font-size: 1.04rem;
+  }
+
+  .levels-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  .lvl-tile {
+    padding: 16px 10px;
+    gap: 6px;
+  }
+
+  .lvl-num {
+    font-size: 1.7rem;
+  }
+
+  .lvl-name {
+    font-size: 0.9rem;
+  }
+
+  .lvl-stars {
+    font-size: 1.22rem;
+  }
+
+  .lvl-meta {
+    font-size: 0.88rem;
+  }
+
+  .danger-btn {
+    padding: 14px 16px;
+    font-size: 1.12rem;
+  }
+
+  .help-list {
+    font-size: 1.14rem;
+    gap: 15px;
+  }
 }
 
 /* Tablettes Paysage & Grands Écrans : Plateau géant à gauche + panneau infos/actions à droite */
@@ -960,8 +1569,14 @@ body {
     align-items: stretch;
   }
 
-  .play-column {
+  .play-column,
+  .word-strip {
     display: contents;
+  }
+
+  .word-strip .live-word-pill,
+  .word-strip .words-bar {
+    display: flex !important;
   }
 
   .board-frame {
@@ -980,13 +1595,39 @@ body {
     gap: 8px;
   }
 
-  .brand-logo { font-size: 1.9rem; }
-  .brand-badge { font-size: 1.02rem; padding: 5px 13px; }
-  .hud-pills { width: 100%; gap: 8px; }
-  .hud-pill { flex: 1; padding: 7px 14px; }
-  .hud-label { font-size: 0.84rem; }
-  .hud-value { font-size: 1.68rem; }
-  .icon-btn { width: 48px; height: 48px; font-size: 1.45rem; border-radius: 12px; }
+  .brand-logo {
+    font-size: 1.9rem;
+  }
+
+  .brand-badge {
+    font-size: 1.02rem;
+    padding: 5px 13px;
+  }
+
+  .hud-pills {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .hud-pill {
+    flex: 1;
+    padding: 7px 14px;
+  }
+
+  .hud-label {
+    font-size: 0.84rem;
+  }
+
+  .hud-value {
+    font-size: 1.68rem;
+  }
+
+  .icon-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 1.45rem;
+    border-radius: 12px;
+  }
 
   .goal-bar {
     grid-area: goal;
@@ -995,15 +1636,47 @@ body {
     gap: 9px 10px;
   }
 
-  .goal-progress-wrap { width: 100%; flex-basis: 100%; }
-  .goal-track { height: 16px; }
-  .star-mark { font-size: 1.3rem; }
-  .goal-score-text { font-size: 1.16rem; }
-  .sub-goal-chip, .minlen-chip { font-size: 1.04rem; padding: 5px 12px; }
-  .fever-pill { margin-left: auto; font-size: 1.08rem; gap: 7px; }
-  .fever-pill > span:first-child { font-size: 1.38rem; }
-  .fever-track { width: 64px; height: 12px; }
-  .fever-text { font-size: 1.02rem; }
+  .goal-progress-wrap {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .goal-track {
+    height: 16px;
+  }
+
+  .star-mark {
+    font-size: 1.3rem;
+  }
+
+  .goal-score-text {
+    font-size: 1.16rem;
+  }
+
+  .sub-goal-chip,
+  .minlen-chip {
+    font-size: 1.04rem;
+    padding: 5px 12px;
+  }
+
+  .fever-pill {
+    margin-left: auto;
+    font-size: 1.08rem;
+    gap: 7px;
+  }
+
+  .fever-pill>span:first-child {
+    font-size: 1.38rem;
+  }
+
+  .fever-track {
+    width: 64px;
+    height: 12px;
+  }
+
+  .fever-text {
+    font-size: 1.02rem;
+  }
 
   .live-word-pill {
     grid-area: live;
@@ -1011,16 +1684,37 @@ body {
     min-height: 50px;
     padding: 7px 16px;
   }
-  .live-word { font-size: 1.52rem; }
-  .live-pts { font-size: 1.26rem; }
-  .live-hint { font-size: 1.02rem; }
+
+  .live-word {
+    font-size: 1.52rem;
+  }
+
+  .live-pts {
+    font-size: 1.26rem;
+  }
+
+  .live-hint {
+    font-size: 1.02rem;
+  }
+
+  .live-hint-word {
+    font-size: 1.2rem;
+  }
+
+  .live-hint-word strong {
+    font-size: 1.38rem;
+  }
 
   .tools-bar {
     grid-area: tools;
     width: 100%;
     gap: 10px;
   }
-  .tool-btn { padding: 14px 16px; font-size: 1.16rem; }
+
+  .tool-btn {
+    padding: 14px 16px;
+    font-size: 1.16rem;
+  }
 
   .words-bar {
     grid-area: words;
@@ -1034,58 +1728,221 @@ body {
     gap: 7px;
   }
 
-  .mword-chip { font-size: 1.02rem; padding: 5px 12px; }
-  .mword-chip span { font-size: 0.9rem; }
-  .mword-empty { font-size: 0.96rem; white-space: normal; line-height: 1.4; }
+  .mword-chip {
+    font-size: 1.02rem;
+    padding: 5px 12px;
+  }
 
-  .overlay { padding: 24px 28px; }
-  .overlay-card { max-width: 580px; gap: 16px; }
-  .overlay-card h2 { font-size: 2.05rem; }
-  .hero-title { font-size: 3.4rem; }
-  .hero-sub { font-size: 1.16rem; }
-  .level-preview-box { padding: 15px 18px; gap: 9px; }
-  .level-preview-box strong { font-size: 1.28rem; }
-  .preview-chip { font-size: 0.98rem; padding: 5px 12px; }
-  .intro-tips { font-size: 1rem; padding: 10px 14px; }
-  .win-stars { font-size: 3.8rem; gap: 16px; }
-  .stats-grid { gap: 12px; }
-  .stat-box { padding: 13px 12px; }
-  .stat-label { font-size: 0.86rem; }
-  .stat-num { font-size: 1.55rem; }
-  .stat-num.sub { font-size: 1.08rem; }
-  .next-level-box { padding: 12px 15px; }
-  .next-level-box strong { font-size: 1.1rem; }
-  .next-level-box span { font-size: 0.96rem; }
-  .primary-btn { padding: 16px 18px; font-size: 1.34rem; }
-  .secondary-btn { padding: 13px 16px; font-size: 1.12rem; }
-  .modal-card { max-width: min(92vw, 880px); padding: 24px 28px; }
-  .modal-header h3 { font-size: 1.62rem; }
-  .modal-summary { font-size: 1.04rem; }
-  .levels-grid { grid-template-columns: repeat(5, 1fr); gap: 12px; }
-  .lvl-tile { padding: 15px 10px; gap: 6px; }
-  .lvl-num { font-size: 1.62rem; }
-  .lvl-name { font-size: 0.88rem; }
-  .lvl-stars { font-size: 1.18rem; }
-  .lvl-meta { font-size: 0.85rem; }
-  .danger-btn { padding: 14px 16px; font-size: 1.1rem; }
-  .help-list { font-size: 1.12rem; gap: 14px; }
+  .mword-chip span {
+    font-size: 0.9rem;
+  }
+
+  .mword-empty {
+    font-size: 0.96rem;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  .overlay {
+    padding: 24px 28px;
+  }
+
+  .overlay-card {
+    max-width: 580px;
+    gap: 16px;
+  }
+
+  .overlay-card h2 {
+    font-size: 2.05rem;
+  }
+
+  .hero-title {
+    font-size: 3.4rem;
+  }
+
+  .hero-sub {
+    font-size: 1.16rem;
+  }
+
+  .level-preview-box {
+    padding: 15px 18px;
+    gap: 9px;
+  }
+
+  .level-preview-box strong {
+    font-size: 1.28rem;
+  }
+
+  .preview-chip {
+    font-size: 0.98rem;
+    padding: 5px 12px;
+  }
+
+  .intro-tips {
+    font-size: 1rem;
+    padding: 10px 14px;
+  }
+
+  .win-stars {
+    font-size: 3.8rem;
+    gap: 16px;
+  }
+
+  .stats-grid {
+    gap: 12px;
+  }
+
+  .stat-box {
+    padding: 13px 12px;
+  }
+
+  .stat-label {
+    font-size: 0.86rem;
+  }
+
+  .stat-num {
+    font-size: 1.55rem;
+  }
+
+  .stat-num.sub {
+    font-size: 1.08rem;
+  }
+
+  .next-level-box {
+    padding: 12px 15px;
+  }
+
+  .next-level-box strong {
+    font-size: 1.1rem;
+  }
+
+  .next-level-box span {
+    font-size: 0.96rem;
+  }
+
+  .primary-btn {
+    padding: 16px 18px;
+    font-size: 1.34rem;
+  }
+
+  .secondary-btn {
+    padding: 13px 16px;
+    font-size: 1.12rem;
+  }
+
+  .modal-card {
+    max-width: min(92vw, 880px);
+    padding: 24px 28px;
+  }
+
+  .modal-header h3 {
+    font-size: 1.62rem;
+  }
+
+  .modal-summary {
+    font-size: 1.04rem;
+  }
+
+  .levels-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+  }
+
+  .lvl-tile {
+    padding: 15px 10px;
+    gap: 6px;
+  }
+
+  .lvl-num {
+    font-size: 1.62rem;
+  }
+
+  .lvl-name {
+    font-size: 0.88rem;
+  }
+
+  .lvl-stars {
+    font-size: 1.18rem;
+  }
+
+  .lvl-meta {
+    font-size: 0.85rem;
+  }
+
+  .danger-btn {
+    padding: 14px 16px;
+    font-size: 1.1rem;
+  }
+
+  .help-list {
+    font-size: 1.12rem;
+    gap: 14px;
+  }
 }
 
 /* Sécurité vieilles tablettes paysage basse hauteur (ex. 1024×600) */
 @media (min-width: 760px) and (max-height: 650px) and (orientation: landscape) {
-  .app-shell { padding: 8px 14px; gap: 7px 14px; }
-  .brand-logo { font-size: 1.65rem; }
-  .hud-pill { padding: 5px 10px; }
-  .hud-value { font-size: 1.45rem; }
-  .icon-btn { width: 42px; height: 42px; font-size: 1.3rem; }
-  .goal-bar { padding: 8px 11px; gap: 7px; }
-  .live-word-pill { min-height: 42px; padding: 5px 12px; }
-  .tool-btn { padding: 10px 12px; font-size: 1.05rem; }
+  .app-shell {
+    padding: 8px 14px;
+    gap: 7px 14px;
+  }
 
-  .overlay-card { gap: 10px; }
-  .hero-title { font-size: 2.6rem; }
-  .win-stars { font-size: 2.8rem; }
-  .stat-box { padding: 9px 10px; }
-  .primary-btn { padding: 12px 14px; font-size: 1.15rem; }
-  .secondary-btn { padding: 10px 12px; font-size: 0.98rem; }
+  .brand-logo {
+    font-size: 1.65rem;
+  }
+
+  .hud-pill {
+    padding: 5px 10px;
+  }
+
+  .hud-value {
+    font-size: 1.45rem;
+  }
+
+  .icon-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 1.3rem;
+  }
+
+  .goal-bar {
+    padding: 8px 11px;
+    gap: 7px;
+  }
+
+  .live-word-pill {
+    min-height: 42px;
+    padding: 5px 12px;
+  }
+
+  .tool-btn {
+    padding: 10px 12px;
+    font-size: 1.05rem;
+  }
+
+  .overlay-card {
+    gap: 10px;
+  }
+
+  .hero-title {
+    font-size: 2.6rem;
+  }
+
+  .win-stars {
+    font-size: 2.8rem;
+  }
+
+  .stat-box {
+    padding: 9px 10px;
+  }
+
+  .primary-btn {
+    padding: 12px 14px;
+    font-size: 1.15rem;
+  }
+
+  .secondary-btn {
+    padding: 10px 12px;
+    font-size: 0.98rem;
+  }
 }

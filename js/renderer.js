@@ -7,6 +7,8 @@ const PALETTES = {
 };
 
 const MAX_PARTICLES = 90;
+const POWER_PULSE_PERIOD = 3600;
+const POWER_PULSE_WINDOW = 560;
 
 export class Renderer {
   constructor(canvas, size = 6) {
@@ -202,12 +204,23 @@ export class Renderer {
     return false;
   }
 
+  getPowerPulse(now) {
+    const phase = now % POWER_PULSE_PERIOD;
+    return phase < POWER_PULSE_WINDOW
+      ? Math.sin((phase / POWER_PULSE_WINDOW) * Math.PI)
+      : 0;
+  }
+
+  isInPowerPulseWindow(now) {
+    return (now % POWER_PULSE_PERIOD) < POWER_PULSE_WINDOW;
+  }
+
   hasIdlePulseTiles(grid) {
     if (!grid) return false;
     for (let r = 0; r < this.size; r++) {
       for (let c = 0; c < this.size; c++) {
         const cell = grid[r]?.[c];
-        if (cell && (cell.power || (cell.timer || 0) > 0)) return true;
+        if (cell && cell.power) return true;
       }
     }
     return false;
@@ -308,14 +321,14 @@ export class Renderer {
 
     ctx.save();
 
+    const pPulse = cell.power ? this.getPowerPulse(now) : 0;
+
     let totalScale = cell.scale ?? 1;
     if (clearingProgress > 0) {
       totalScale *= 1 + Math.sin(clearingProgress * Math.PI) * 0.22;
       ctx.globalAlpha = Math.max(0.15, 1 - clearingProgress * 0.7);
     } else if (selected) {
       totalScale *= 1.07;
-    } else if (cell.power) {
-      totalScale *= 1 + Math.sin(now * 0.007) * 0.035;
     }
 
     if (totalScale !== 1) {
@@ -421,7 +434,13 @@ export class Renderer {
             ? '#ff2a55'
             : iceLevel > 0
               ? '#ffffff'
-              : (cell.power === 'bomb' ? '#ff2a55' : cell.power === 'supernova' ? '#ff2aff' : pal.border);
+              : (cell.power === 'bomb'
+                ? '#ff2a55'
+                : cell.power === 'lightning'
+                  ? '#ffea00'
+                  : cell.power === 'supernova'
+                    ? '#ff2aff'
+                    : pal.border);
     ctx.stroke();
 
     // Facettes cristallines si la tuile est gelée
@@ -511,13 +530,72 @@ export class Renderer {
       ctx.fillText(`⏳${cell.timer}`, tx + tW / 2, ty + tH / 2 + 0.5);
     }
 
-    // Icône bonus 💣 / ⚡ / 🌈
+    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 (avec reflet discret toutes les 3,6 s)
     if (cell.power && !(hasTimer && cell.mult > 1)) {
-      const icon = cell.power === 'bomb' ? '💣' : cell.power === 'lightning' ? '⚡' : '🌈';
-      ctx.font = `${Math.max(11, Math.floor(rh * 0.28))}px Outfit, sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'top';
-      ctx.fillText(icon, rx + rw - 3, ry + 2);
+      const badgeSize = Math.max(20, Math.floor(rh * 0.38));
+      const bx = rx + rw - badgeSize / 2 - 2;
+      const by = ry + badgeSize / 2 + 2;
+      const pulseColor = cell.power === 'bomb'
+        ? '#ff2a55'
+        : cell.power === 'lightning'
+          ? '#ffea00'
+          : '#ff2aff';
+      const strokeColor = cell.power === 'bomb'
+        ? '#ff2a55'
+        : cell.power === 'lightning'
+          ? '#00f5ff'
+          : '#ff2aff';
+
+      if (pPulse > 0) {
+        ctx.save();
+        ctx.globalAlpha = pPulse * 0.78;
+        ctx.beginPath();
+        ctx.arc(bx, by, badgeSize * (0.54 + pPulse * 0.24), 0, Math.PI * 2);
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = pulseColor;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      if (pPulse > 0) {
+        ctx.translate(bx, by);
+        const s = 1 + pPulse * 0.14;
+        ctx.scale(s, s);
+        ctx.translate(-bx, -by);
+      }
+
+      ctx.beginPath();
+      ctx.arc(bx, by, badgeSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(7, 11, 24, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 1.8 + pPulse * 1.1;
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+
+      if (cell.power === 'lightning') {
+        const s = badgeSize * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(bx + s * 0.18, by - s * 1.05);
+        ctx.lineTo(bx - s * 0.52, by + s * 0.08);
+        ctx.lineTo(bx + s * 0.02, by + s * 0.08);
+        ctx.lineTo(bx - s * 0.22, by + s * 1.05);
+        ctx.lineTo(bx + s * 0.56, by - s * 0.12);
+        ctx.lineTo(bx + s * 0.02, by - s * 0.12);
+        ctx.closePath();
+        ctx.fillStyle = '#ffea00';
+        ctx.fill();
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      } else {
+        const icon = cell.power === 'bomb' ? '💣' : '🌈';
+        ctx.font = `${Math.max(12, Math.floor(badgeSize * 0.68))}px Outfit, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(icon, bx, by + 0.5);
+      }
+      ctx.restore();
     }
 
     // Pastille glace ❄️ ou ❄️×2
@@ -562,6 +640,138 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawHintOverlay(ctx, state, now) {
+    const path = state.hintPath;
+    if (!path || path.length < 2) return;
+    const cs = this.cellSize;
+    const len = path.length;
+    const elapsed = Math.max(0, now - (state.hintStart || now));
+
+    // Animation lente guidée case par case (480 ms/lettre) + pause (1200 ms)
+    const stepMs = 480;
+    const holdMs = 1200;
+    const cycleMs = Math.max(1, (len - 1) * stepMs) + holdMs;
+    const tCycle = elapsed % cycleMs;
+    const prog = Math.min(len - 1, tCycle / stepMs);
+
+    const segIdx = Math.min(len - 2, Math.floor(prog));
+    const segFrac = prog - segIdx;
+    const [r0, c0] = path[segIdx];
+    const [r1, c1] = path[segIdx + 1];
+    const tipX = (c0 + (c1 - c0) * segFrac + 0.5) * cs;
+    const tipY = (r0 + (r1 - r0) * segFrac + 0.5) * cs;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Tracé doré progressif semi-transparent pour garder les lettres lisibles
+    ctx.beginPath();
+    ctx.moveTo((path[0][1] + 0.5) * cs, (path[0][0] + 0.5) * cs);
+    for (let i = 1; i <= segIdx; i++) {
+      ctx.lineTo((path[i][1] + 0.5) * cs, (path[i][0] + 0.5) * cs);
+    }
+    ctx.lineTo(tipX, tipY);
+
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = '#ffea00';
+    ctx.lineWidth = Math.max(6, cs * 0.13);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.88;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Point lumineux qui parcourt le tracé
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, Math.max(6, cs * 0.14), 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#ffea00';
+    ctx.stroke();
+
+    // Pastille "1" + anneau pulsant doux sur la lettre de départ
+    const sx = (path[0][1] + 0.5) * cs;
+    const sy = (path[0][0] + 0.5) * cs;
+    const startPulse = 0.5 + 0.5 * Math.sin(elapsed * 0.005);
+    ctx.save();
+    ctx.globalAlpha = 0.45 + startPulse * 0.4;
+    ctx.beginPath();
+    ctx.arc(sx, sy, cs * (0.4 + startPulse * 0.06), 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffea00';
+    ctx.stroke();
+    ctx.restore();
+
+    const pad = Math.max(2.5, cs * 0.075);
+    const badgeR = Math.max(10, cs * 0.17);
+    const bx = path[0][1] * cs + pad + badgeR;
+    const by = path[0][0] * cs + pad + badgeR;
+    ctx.beginPath();
+    ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+    ctx.fillStyle = '#070b18';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffea00';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.max(11, Math.floor(badgeR * 1.25))}px Outfit, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('1', bx, by + 0.5);
+
+    // Grande bannière du mot indice (masquée dès que le joueur commence à tracer)
+    if (!state.isTracing && state.hintWord) {
+      const avgRow = path.reduce((acc, [r]) => acc + r, 0) / len;
+      const bannerY = avgRow >= 2.5 ? cs * 0.58 : this.height - cs * 0.58;
+
+      const fadeIn = Math.min(1, elapsed / 250);
+      const remaining = (state.hintDurationMs || 6500) - elapsed;
+      const fadeOut = remaining < 550 ? Math.max(0, remaining / 550) : 1;
+      const alpha = Math.min(fadeIn, fadeOut);
+
+      if (alpha > 0.02) {
+        const label = `${state.hintHitsIce ? '💡❄️ ' : '💡 '}${state.hintWord}`;
+        let fontSize = Math.max(24, Math.floor(cs * 0.44));
+        const maxPillW = this.width - 16;
+
+        ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
+        let textW = ctx.measureText(label).width;
+        while (textW + 34 > maxPillW && fontSize > 16) {
+          fontSize -= 2;
+          ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
+          textW = ctx.measureText(label).width;
+        }
+
+        const pillW = Math.min(maxPillW, textW + 34);
+        const pillH = Math.max(38, fontSize * 1.48);
+        const px = (this.width - pillW) / 2;
+        const py = bannerY - pillH / 2;
+
+        ctx.globalAlpha = alpha;
+        this.drawRoundedRect(ctx, px, py, pillW, pillH, pillH / 2);
+        ctx.fillStyle = 'rgba(7, 11, 24, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffea00';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#070b18';
+        ctx.strokeText(label, this.width / 2, bannerY + 1);
+        ctx.fillStyle = '#ffea00';
+        ctx.fillText(label, this.width / 2, bannerY + 1);
+      }
+    }
+
+    ctx.restore();
+  }
+
   render(state, now) {
     const ctx = this.ctx;
     const cs = this.cellSize;
@@ -583,7 +793,7 @@ export class Renderer {
     const clearingSet = state.clearingSet;
 
     if (state.hintPath && state.hintPath.length >= 2) {
-      this.drawRibbon(ctx, state.hintPath, cs, '#ffea00');
+      this.drawRibbon(ctx, state.hintPath, cs, 'rgba(255, 234, 0, 0.35)');
     }
 
     if (state.tracePath.length >= 2) {
@@ -606,6 +816,10 @@ export class Renderer {
           hinted: hintSet.has(key)
         }, now);
       }
+    }
+
+    if (state.hintPath && state.hintPath.length >= 2) {
+      this.drawHintOverlay(ctx, state, now);
     }
 
     for (const l of this.lasers) {
