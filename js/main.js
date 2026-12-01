@@ -41,19 +41,24 @@ const startOverlay = document.getElementById('startOverlay');
 const winOverlay = document.getElementById('winOverlay');
 const failOverlay = document.getElementById('failOverlay');
 const introLevelTitle = document.getElementById('introLevelTitle');
-const introLevelDesc = document.getElementById('introLevelDesc');
+const introLevelChips = document.getElementById('introLevelChips');
 
 const winTitle = document.getElementById('winTitle');
 const winStarsEl = document.getElementById('winStars');
 const winScore = document.getElementById('winScore');
 const winBonus = document.getElementById('winBonus');
 const winBestWord = document.getElementById('winBestWord');
+const winWordCount = document.getElementById('winWordCount');
+const winNextTitle = document.getElementById('winNextTitle');
+const winNextMeta = document.getElementById('winNextMeta');
 
 const failScore = document.getElementById('failScore');
+const failBestWord = document.getElementById('failBestWord');
 const failGoalInfo = document.getElementById('failGoalInfo');
 
 const levelsModal = document.getElementById('levelsModal');
 const levelsGrid = document.getElementById('levelsGrid');
+const levelsSummary = document.getElementById('levelsSummary');
 const helpModal = document.getElementById('helpModal');
 
 const defPopover = document.getElementById('defPopover');
@@ -246,15 +251,26 @@ function shuffleGridLetters(silent = false) {
 }
 
 // --- Démarrage de niveau ---
+function getLevelChips(cfg) {
+  const chips = [
+    `🎯 ${cfg.targetScore.toLocaleString('fr-FR')} pts`,
+    `⚡ ${cfg.moves} coups`
+  ];
+  if (cfg.goalType === 'ice') chips.push(`❄️ ${cfg.goalCount} glaces`);
+  else if (cfg.goalType === 'long4') chips.push(`📝 ${cfg.goalCount} mots 4+`);
+  else if (cfg.goalType === 'long5') chips.push(`📝 ${cfg.goalCount} mots 5+`);
+  if ((cfg.stoneCount || 0) > 0) chips.push(`🪨 ${cfg.stoneCount} rochers`);
+  if ((cfg.timerCount || 0) > 0) chips.push('⏳ Compte à rebours');
+  if ((cfg.minWordLen || 3) >= 4) chips.push(`📏 ${cfg.minWordLen}+ lettres min.`);
+  return chips;
+}
+
 function updateIntroOverlay() {
   const cfg = getLevelConfig(state.levelNum);
   introLevelTitle.textContent = `Niveau ${cfg.level} — ${cfg.title}`;
-  const parts = [`Objectif : ${cfg.targetScore.toLocaleString('fr-FR')} pts en ${cfg.moves} coups`];
-  if (cfg.goalType === 'ice') parts.push(`Brise ${cfg.goalCount} glaces ❄️`);
-  else if (cfg.goalType === 'long4') parts.push(`Forme ${cfg.goalCount} mots de 4+ lettres`);
-  else if (cfg.goalType === 'long5') parts.push(`Forme ${cfg.goalCount} mots de 5+ lettres`);
-  if ((cfg.minWordLen || 3) >= 4) parts.push(`${cfg.minWordLen}+ lettres min.`);
-  introLevelDesc.textContent = parts.join(' • ');
+  introLevelChips.innerHTML = getLevelChips(cfg)
+    .map(c => `<span class="preview-chip">${c}</span>`)
+    .join('');
 }
 
 function startLevel(levelNum) {
@@ -953,6 +969,12 @@ function triggerLevelWin() {
   winScore.textContent = state.score.toLocaleString('fr-FR');
   winBonus.textContent = `+${moveBonus.toLocaleString('fr-FR')} (${state.movesLeft} coups)`;
   winBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
+  const wc = state.validatedWords.length;
+  winWordCount.textContent = `${wc} mot${wc > 1 ? 's' : ''}`;
+
+  const nextCfg = getLevelConfig(cfg.level + 1);
+  winNextTitle.textContent = `Suivant : Niveau ${nextCfg.level} — ${nextCfg.title}`;
+  winNextMeta.textContent = getLevelChips(nextCfg).join('  •  ');
   winOverlay.classList.add('active');
 }
 
@@ -962,15 +984,21 @@ function triggerLevelFail() {
 
   const cfg = state.levelCfg;
   failScore.textContent = `${state.score.toLocaleString('fr-FR')} / ${cfg.targetScore.toLocaleString('fr-FR')}`;
-  if (cfg.goalType === 'ice') {
-    failGoalInfo.textContent = `Glaces restantes : ${countRemainingIce()}`;
-  } else if (cfg.goalType === 'long4' || cfg.goalType === 'long5') {
-    const minL = cfg.goalType === 'long4' ? 4 : 5;
-    const done = cfg.goalType === 'long4' ? state.long4Count : state.long5Count;
-    failGoalInfo.textContent = `Mots ${minL}+ lettres : ${done} / ${cfg.goalCount}`;
-  } else {
-    failGoalInfo.textContent = 'Plus de coups disponibles !';
+  failBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
+
+  const missing = [];
+  if (state.score < cfg.targetScore) {
+    missing.push(`Il manquait ${(cfg.targetScore - state.score).toLocaleString('fr-FR')} pts`);
   }
+  if (cfg.goalType === 'ice') {
+    const iceLeft = countRemainingIce();
+    if (iceLeft > 0) missing.push(`Glaces restantes : ${iceLeft} ❄️`);
+  } else if (cfg.goalType === 'long4' && state.long4Count < cfg.goalCount) {
+    missing.push(`Mots 4+ let. : ${state.long4Count}/${cfg.goalCount}`);
+  } else if (cfg.goalType === 'long5' && state.long5Count < cfg.goalCount) {
+    missing.push(`Mots 5+ let. : ${state.long5Count}/${cfg.goalCount}`);
+  }
+  failGoalInfo.textContent = missing.length ? missing.join(' • ') : 'Plus de coups disponibles !';
   failOverlay.classList.add('active');
 }
 
@@ -1058,17 +1086,30 @@ function closeLevelsModal() {
 function openLevelsModal() {
   disarmResetButton();
   levelsGrid.innerHTML = '';
-  const maxShow = Math.max(12, progress.highestUnlocked + 2);
+  const totalStars = Object.values(progress.stars || {}).reduce((acc, s) => acc + (s || 0), 0);
+  if (levelsSummary) {
+    levelsSummary.textContent = `⭐ ${totalStars} étoiles • Niv. ${progress.highestUnlocked} débloqué`;
+  }
+  const maxShow = Math.max(16, progress.highestUnlocked + 4);
   for (let i = 1; i <= maxShow; i++) {
     const unlocked = i <= progress.highestUnlocked;
     const st = progress.stars[i] || 0;
+    const bestScore = progress.bestScores?.[i] || 0;
+    const cfg = getLevelConfig(i);
     const btn = document.createElement('button');
     btn.className = `lvl-tile ${unlocked ? 'unlocked' : 'locked'} ${i === state.levelNum ? 'current' : ''}`;
     btn.disabled = !unlocked;
     const starsHtml = unlocked
       ? [1, 2, 3].map(s => `<span class="${s <= st ? 'lit' : ''}">★</span>`).join('')
       : '🔒';
-    btn.innerHTML = `<span class="lvl-num">${i}</span><span class="lvl-stars">${starsHtml}</span>`;
+    const metaText = unlocked
+      ? (bestScore ? `${bestScore.toLocaleString('fr-FR')} pts` : `🎯 ${cfg.targetScore.toLocaleString('fr-FR')}`)
+      : 'Verrouillé';
+    btn.innerHTML =
+      `<span class="lvl-num">${i}</span>` +
+      `<span class="lvl-name">${cfg.title}</span>` +
+      `<span class="lvl-stars">${starsHtml}</span>` +
+      `<span class="lvl-meta">${metaText}</span>`;
     if (unlocked) {
       btn.addEventListener('click', () => {
         closeLevelsModal();
@@ -1117,6 +1158,7 @@ levelsModal.addEventListener('click', (e) => {
 document.getElementById('playBtn').addEventListener('click', () => startLevel(state.levelNum));
 document.getElementById('nextLevelBtn').addEventListener('click', () => startLevel(state.levelNum + 1));
 document.getElementById('retryWinBtn').addEventListener('click', () => startLevel(state.levelNum));
+document.getElementById('winLevelsBtn')?.addEventListener('click', openLevelsModal);
 document.getElementById('retryFailBtn').addEventListener('click', () => startLevel(state.levelNum));
 document.getElementById('failLevelsBtn').addEventListener('click', openLevelsModal);
 

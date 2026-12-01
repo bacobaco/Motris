@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=38" />
 </head>
 
 <body>
@@ -87,7 +87,12 @@
               des explosions !</p>
             <div class="level-preview-box">
               <strong id="introLevelTitle">Niveau 1 — Échauffement Néon</strong>
-              <span id="introLevelDesc">Objectif : 2 500 pts en 12 coups</span>
+              <div class="preview-chips" id="introLevelChips"></div>
+            </div>
+            <div class="intro-tips">
+              <span>5 let. → 💣</span>
+              <span>6 let. → ⚡</span>
+              <span>7+ → 🌈</span>
             </div>
             <button class="primary-btn" id="playBtn">JOUER ▶</button>
             <div class="intro-actions">
@@ -99,7 +104,7 @@
 
         <!-- Écran Victoire -->
         <div class="overlay" id="winOverlay">
-          <div class="overlay-card compact">
+          <div class="overlay-card">
             <h2 id="winTitle">NIVEAU RÉUSSI !</h2>
             <div class="win-stars" id="winStars">
               <span class="win-star lit">★</span>
@@ -115,27 +120,42 @@
                 <span class="stat-label">Bonus coups</span>
                 <span class="stat-num green" id="winBonus">+0</span>
               </div>
-              <div class="stat-box full">
+              <div class="stat-box">
                 <span class="stat-label">Meilleur mot</span>
                 <span class="stat-num" id="winBestWord">—</span>
               </div>
+              <div class="stat-box">
+                <span class="stat-label">Mots trouvés</span>
+                <span class="stat-num" id="winWordCount">0</span>
+              </div>
+            </div>
+            <div class="next-level-box" id="winNextPreview">
+              <strong id="winNextTitle">Prochain : Niveau 2</strong>
+              <span id="winNextMeta">Objectif…</span>
             </div>
             <button class="primary-btn" id="nextLevelBtn">NIVEAU SUIVANT ▶</button>
-            <button class="secondary-btn" id="retryWinBtn">↻ Rejouer</button>
+            <div class="intro-actions">
+              <button class="secondary-btn" id="retryWinBtn">↻ Rejouer</button>
+              <button class="secondary-btn" id="winLevelsBtn">🗺️ Niveaux</button>
+            </div>
           </div>
         </div>
 
         <!-- Écran Échec -->
         <div class="overlay" id="failOverlay">
-          <div class="overlay-card compact">
-            <h2>PLUS DE COUPS !</h2>
+          <div class="overlay-card">
+            <h2 class="fail-title">PLUS DE COUPS !</h2>
             <div class="stats-grid">
-              <div class="stat-box full">
+              <div class="stat-box">
                 <span class="stat-label">Score atteint</span>
                 <span class="stat-num" id="failScore">0 / 2 500</span>
               </div>
+              <div class="stat-box">
+                <span class="stat-label">Meilleur mot</span>
+                <span class="stat-num" id="failBestWord">—</span>
+              </div>
               <div class="stat-box full">
-                <span class="stat-label">Détail</span>
+                <span class="stat-label">Objectif manquant</span>
                 <span class="stat-num sub" id="failGoalInfo">—</span>
               </div>
             </div>
@@ -170,7 +190,10 @@
   <div class="modal-backdrop" id="levelsModal">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>🗺️ Choisir un Niveau</h3>
+        <div class="modal-title-group">
+          <h3>🗺️ Choisir un Niveau</h3>
+          <span class="modal-summary" id="levelsSummary">⭐ 0</span>
+        </div>
         <button class="icon-btn" id="closeLevelsBtn" aria-label="Fermer">✕</button>
       </div>
       <div class="levels-grid" id="levelsGrid"></div>
@@ -207,7 +230,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=36"></script>
+  <script type="module" src="js/main.js?v=38"></script>
 </body>
 
 </html>
