@@ -763,7 +763,7 @@ body {
 .def-popover {
   position: fixed;
   z-index: 120;
-  width: 280px;
+  width: 300px;
   max-width: calc(100vw - 20px);
   background: rgba(9, 14, 31, 0.97);
   border: 1.5px solid rgba(0, 245, 255, 0.65);
@@ -783,9 +783,10 @@ body {
 
 .def-pop-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   margin-bottom: 5px;
 }
 
@@ -794,6 +795,26 @@ body {
   font-weight: 900;
   color: var(--neon-gold);
   text-transform: uppercase;
+}
+
+.def-pop-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.def-pop-pts {
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--neon-green);
+  background: rgba(0, 255, 136, 0.14);
+  border: 1px solid rgba(0, 255, 136, 0.45);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .def-pop-pos {

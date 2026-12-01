@@ -66,6 +66,7 @@ const helpModal = document.getElementById('helpModal');
 
 const defPopover = document.getElementById('defPopover');
 const defPopWord = document.getElementById('defPopWord');
+const defPopPts = document.getElementById('defPopPts');
 const defPopPos = document.getElementById('defPopPos');
 const defPopText = document.getElementById('defPopText');
 const defPopInf = document.getElementById('defPopInf');
@@ -507,7 +508,7 @@ function updateLivePill(invalidShake = false) {
 // --- Définitions Wiktionnaire & Bandeau mots validés ---
 function positionDefPopover(anchorEl) {
   const rect = anchorEl.getBoundingClientRect();
-  const popW = Math.min(280, window.innerWidth - 20);
+  const popW = Math.min(300, window.innerWidth - 20);
   const popH = defPopover.offsetHeight || 120;
   const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
   const top = Math.max(10, Math.min(window.innerHeight - popH - 12, rect.bottom + 8));
@@ -515,9 +516,16 @@ function positionDefPopover(anchorEl) {
   defPopover.style.top = `${top}px`;
 }
 
-async function showWordDefinition(word, anchorEl, autoHideMs = 0) {
+async function showWordDefinition(entry, anchorEl, autoHideMs = 0) {
+  const word = typeof entry === 'string' ? entry : entry.word;
+  const pts = typeof entry === 'object' ? (entry.pts || 0) : 0;
+
   clearTimeout(defHideTimer);
   defPopWord.textContent = word;
+  if (defPopPts) {
+    defPopPts.textContent = `+${pts.toLocaleString('fr-FR')} pts`;
+    defPopPts.style.display = pts > 0 ? 'inline-flex' : 'none';
+  }
   defPopPos.textContent = 'Recherche…';
   defPopText.textContent = 'Chargement de la définition…';
   if (defPopInf) defPopInf.style.display = 'none';
@@ -569,11 +577,11 @@ function renderWordsBar() {
     chip.className = 'mword-chip';
     const mult = entry.mult > 1 ? ` ×${entry.mult}` : '';
     chip.innerHTML = `${entry.word}${mult} <span>ⓘ</span>`;
-    chip.addEventListener('mouseenter', () => showWordDefinition(entry.word, chip));
+    chip.addEventListener('mouseenter', () => showWordDefinition(entry, chip));
     chip.addEventListener('mouseleave', hideWordDefinition);
     chip.addEventListener('click', (e) => {
       e.stopPropagation();
-      showWordDefinition(entry.word, chip, 5500);
+      showWordDefinition(entry, chip, 5500);
     });
     wordsBar.appendChild(chip);
   }
@@ -732,7 +740,6 @@ function submitValidWord(word, path) {
     state.bestWordPts = points;
     state.bestWord = word;
   }
-  addValidatedWord(word, points, tileMult);
 
   // Gestion Fièvre Fluo
   if (state.feverActive) {
@@ -827,6 +834,7 @@ function submitValidWord(word, path) {
   stoneTargets.forEach(k => clearingSet.add(k));
 
   state.score += bonusPoints;
+  addValidatedWord(word, points + bonusPoints, tileMult);
 
   // Forge d'un nouveau bonus sur la dernière case si mot de 5+ lettres
   let forgedCell = null;
@@ -931,6 +939,9 @@ function finishClearing() {
 
   if (brokeIce) sound.iceBreak();
   if (brokeStone) sound.stoneBreak();
+  if (defusedTimer > 0 && state.validatedWords[0]) {
+    state.validatedWords[0].pts += defusedTimer * 1000;
+  }
 
   state.clearingSet = null;
   state.forgedCell = null;
