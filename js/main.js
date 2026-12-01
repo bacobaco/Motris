@@ -5,10 +5,10 @@ import {
   scoreTrace,
   findHintWord,
   RARE_LETTERS
-} from './words.js?v=41';
-import { Renderer } from './renderer.js?v=41';
+} from './words.js?v=42';
+import { Renderer } from './renderer.js?v=42';
 import { sound } from './audio.js?v=36';
-import { fetchDefinition } from './definitions.js?v=34';
+import { fetchDefinition } from './definitions.js?v=42';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 260;

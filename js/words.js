@@ -1,4 +1,5 @@
 import { DICT_RAW } from '../data/dictionnaire.js?v=13';
+import { COMMON_RAW } from '../data/mots_courants.js?v=42';
 
 export const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'Y']);
 export const RARE_LETTERS = new Set(['K', 'W', 'X', 'Y', 'Z', 'Q', 'J', 'H']);
@@ -17,6 +18,7 @@ const VOWEL_POOL = 'EEEEEEEEEEEEAAAAAAAIIIIIIOOOOOOUUUUUY';
 const CONSONANT_POOL = 'SSSSSSRRRRRRNNNNNNTTTTTTLLLLLDDDDCCCPPPPMMMMFFVVBBGGHHJQX';
 
 export const WORD_SET = new Set(DICT_RAW.split(' '));
+export const COMMON_WORD_SET = new Set(COMMON_RAW.split(' '));
 let PREFIX_SET = null;
 
 function ensurePrefixSet() {
@@ -116,13 +118,18 @@ export function findHintWord(grid, options = 4) {
   const visited = Array.from({ length: size }, () => Array(size).fill(false));
   const path = [];
 
-  let bestGoal = null;
-  let iceFallback = null;
-  let nearIceBest = null;
-  let nearIceFallback = null;
+  let bestCommonGoal = null;
+  let commonIceFallback = null;
+  let nearIceCommon = null;
+  let anyCommonFallback = null;
+
+  let bestAnyGoal = null;
+  let anyIceFallback = null;
+  let nearIceAny = null;
   let anyFallback = null;
+
   let nodes = 0;
-  const MAX_NODES = 35000;
+  const MAX_NODES = 45000;
 
   const dirs = [
     [-1, -1], [-1, 0], [-1, 1],
@@ -237,38 +244,54 @@ export function findHintWord(grid, options = 4) {
   }
 
   function dfs(r, c, word, hasDirectIce, hitPower, touchesNearIce) {
-    if (bestGoal || nodes >= MAX_NODES) return;
+    if (bestCommonGoal || nodes >= MAX_NODES) return;
     nodes++;
 
     if (word.length >= opts.minLen && WORD_SET.has(word)) {
       const copy = path.map(([pr, pc]) => [pr, pc]);
+      const isCommon = COMMON_WORD_SET.has(word);
+      const isLong = word.length >= Math.max(opts.minLen, 4);
+
       if (opts.preferIce) {
         const hitsIce = hasDirectIce || Boolean(hitPower);
         const viaPower = hasDirectIce ? null : hitPower;
-        if (hitsIce && word.length >= Math.max(opts.minLen, 4)) {
-          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
-          return;
+        if (hitsIce && isLong) {
+          const hitObj = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
+          if (isCommon) {
+            bestCommonGoal = hitObj;
+            return;
+          }
+          if (!bestAnyGoal) bestAnyGoal = hitObj;
+        } else if (hitsIce) {
+          const iceObj = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
+          if (isCommon && !commonIceFallback) commonIceFallback = iceObj;
+          else if (!anyIceFallback) anyIceFallback = iceObj;
         }
-        if (hitsIce && !iceFallback) {
-          iceFallback = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
-        }
+
         if (touchesNearIce) {
-          if (word.length >= Math.max(opts.minLen, 4) && !nearIceBest) {
-            nearIceBest = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: true };
-          } else if (!nearIceFallback) {
-            nearIceFallback = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: true };
+          const nearObj = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: true, _isLong: isLong };
+          if (isCommon) {
+            if (!nearIceCommon || (!nearIceCommon._isLong && isLong)) nearIceCommon = nearObj;
+          } else if (!nearIceAny || (!nearIceAny._isLong && isLong)) {
+            nearIceAny = nearObj;
           }
         }
-        if (!anyFallback) {
-          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: false };
-        }
+
+        const fbObj = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: false };
+        if (isCommon && !anyCommonFallback) anyCommonFallback = fbObj;
+        else if (!anyFallback) anyFallback = fbObj;
       } else {
         if (word.length >= opts.preferredMinLen) {
-          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
-          return;
-        }
-        if (!anyFallback) {
-          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
+          const goalObj = { word, path: copy, matchesGoal: true, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
+          if (isCommon) {
+            bestCommonGoal = goalObj;
+            return;
+          }
+          if (!bestAnyGoal) bestAnyGoal = goalObj;
+        } else {
+          const fbObj = { word, path: copy, matchesGoal: false, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
+          if (isCommon && !anyCommonFallback) anyCommonFallback = fbObj;
+          else if (!anyFallback) anyFallback = fbObj;
         }
       }
     }
@@ -297,7 +320,7 @@ export function findHintWord(grid, options = 4) {
       );
       path.pop();
       visited[nr][nc] = false;
-      if (bestGoal || nodes >= MAX_NODES) return;
+      if (bestCommonGoal || nodes >= MAX_NODES) return;
     }
   }
 
@@ -309,8 +332,20 @@ export function findHintWord(grid, options = 4) {
     dfs(sr, sc, ch, isIce[sr][sc], powerHitsIce[sr][sc], isNearIce[sr][sc]);
     path.pop();
     visited[sr][sc] = false;
-    if (bestGoal || nodes >= MAX_NODES) break;
+    if (bestCommonGoal || nodes >= MAX_NODES) break;
   }
 
-  return bestGoal || iceFallback || nearIceBest || nearIceFallback || anyFallback;
+  if (opts.preferIce) {
+    return (
+      bestCommonGoal
+      || commonIceFallback
+      || bestAnyGoal
+      || anyIceFallback
+      || nearIceCommon
+      || nearIceAny
+      || anyCommonFallback
+      || anyFallback
+    );
+  }
+  return bestCommonGoal || bestAnyGoal || anyCommonFallback || anyFallback;
 }

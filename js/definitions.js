@@ -139,22 +139,46 @@ async function resolveInfinitiveDefinition(infinitive) {
   return p;
 }
 
+async function lookupSingleFrenchForm(upperWord) {
+  const direct = await queryExtractByTitle(upperWord.toLowerCase());
+  const parsed = direct ? parseFrenchExtract(direct.extract, direct.title) : null;
+  if (parsed) return parsed;
+
+  const candidates = await findAccentedCandidates(upperWord);
+  for (const cand of candidates) {
+    const page = await queryExtractByTitle(cand);
+    const candParsed = page ? parseFrenchExtract(page.extract, page.title) : null;
+    if (candParsed) return candParsed;
+  }
+  return null;
+}
+
 export async function fetchDefinition(word) {
   const key = word.toUpperCase();
   if (defCache.has(key)) return defCache.get(key);
 
   const promise = (async () => {
     try {
-      let parsed = null;
-      const direct = await queryExtractByTitle(key.toLowerCase());
-      parsed = direct ? parseFrenchExtract(direct.extract, direct.title) : null;
+      let parsed = await lookupSingleFrenchForm(key);
 
-      if (!parsed) {
-        const candidates = await findAccentedCandidates(key);
-        for (const cand of candidates) {
-          const page = await queryExtractByTitle(cand);
-          parsed = page ? parseFrenchExtract(page.extract, page.title) : null;
-          if (parsed) break;
+      // Repli au singulier si le pluriel n'a pas sa propre fiche (ex: STUDS → stud)
+      if (!parsed && key.length >= 4) {
+        const singulars = [];
+        if (key.endsWith('AUX')) {
+          singulars.push(key.slice(0, -3) + 'AL', key.slice(0, -3) + 'AIL');
+        } else if (key.endsWith('S') || key.endsWith('X')) {
+          singulars.push(key.slice(0, -1));
+        }
+        for (const sing of singulars) {
+          const singParsed = await lookupSingleFrenchForm(sing);
+          if (singParsed) {
+            parsed = {
+              title: key.toLowerCase(),
+              pos: `Pluriel de ${singParsed.title}`,
+              text: singParsed.text
+            };
+            break;
+          }
         }
       }
 
