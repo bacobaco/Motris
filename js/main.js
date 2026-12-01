@@ -5,8 +5,8 @@ import {
   scoreTrace,
   findHintWord,
   RARE_LETTERS
-} from './words.js?v=42';
-import { Renderer } from './renderer.js?v=42';
+} from './words.js?v=43';
+import { Renderer } from './renderer.js?v=43';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=42';
 
