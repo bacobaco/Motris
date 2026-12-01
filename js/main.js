@@ -5,7 +5,7 @@ import {
   scoreTrace,
   findHintWord
 } from './words.js?v=36';
-import { Renderer } from './renderer.js?v=39';
+import { Renderer } from './renderer.js?v=40';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=34';
 
@@ -1227,7 +1227,7 @@ function loop(now) {
     const hasHint = Boolean(state.hintPath);
     const hasPulse = !activeAnim && !state.isTracing && renderer.hasIdlePulseTiles(state.grid);
 
-    // Au repos : ~25 FPS uniquement pendant la fenêtre discrète (560 ms toutes les 3,6 s), 0 FPS le reste du temps
+    // Au repos : ~25 FPS uniquement pendant la fenêtre discrète (450 ms toutes les 10 s), 0 FPS le reste du temps
     const inPulse = hasPulse && renderer.isInPowerPulseWindow(now);
     const pulseEndFlush = state.wasInPulseWindow && !inPulse;
     state.wasInPulseWindow = inPulse;

@@ -7,8 +7,8 @@ const PALETTES = {
 };
 
 const MAX_PARTICLES = 90;
-const POWER_PULSE_PERIOD = 3600;
-const POWER_PULSE_WINDOW = 560;
+const POWER_PULSE_PERIOD = 10000;
+const POWER_PULSE_WINDOW = 450;
 
 export class Renderer {
   constructor(canvas, size = 6) {
@@ -478,12 +478,26 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Lettre principale
+    // Lettre principale (ajustée si des badges occupent le haut ou le bas)
+    const hasTopBadge = Boolean(cell.power || cell.mult > 1 || hasTimer);
+    let letterScale = 0.58;
+    let letterY = cy + 1;
+    if (hasTopBadge && iceLevel > 0) {
+      letterScale = 0.49;
+      letterY = cy + 1;
+    } else if (hasTopBadge) {
+      letterScale = 0.52;
+      letterY = cy + rh * 0.06;
+    } else if (iceLevel > 0) {
+      letterScale = 0.54;
+      letterY = cy - rh * 0.03;
+    }
+
     ctx.fillStyle = iceLevel > 0 ? '#0f172a' : pal.text;
-    ctx.font = `900 ${Math.floor(rh * 0.58)}px Outfit, sans-serif`;
+    ctx.font = `900 ${Math.floor(rh * letterScale)}px Outfit, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(cell.letter, cx, cy + 1);
+    ctx.fillText(cell.letter, cx, letterY);
 
     // Badge points en bas à droite
     const pts = LETTER_POINTS[cell.letter];
@@ -497,26 +511,26 @@ export class Renderer {
       ctx.fillText(String(pts), rx + rw - 5, ry + rh - 3);
     }
 
-    // Badge multiplicateur ×2 / ×3
+    // Badge multiplicateur ×2 / ×3 (serré dans le coin haut-gauche)
     if (cell.mult > 1) {
-      const badgeW = Math.max(20, rw * 0.42);
-      const badgeH = Math.max(14, rh * 0.26);
-      this.drawRoundedRect(ctx, rx + 3, ry + 3, badgeW, badgeH, 5);
+      const badgeW = Math.max(18, rw * 0.36);
+      const badgeH = Math.max(13, rh * 0.23);
+      this.drawRoundedRect(ctx, rx + 2, ry + 2, badgeW, badgeH, 5);
       ctx.fillStyle = cell.mult === 3 ? '#ff2aff' : '#00e5ff';
       ctx.fill();
       ctx.fillStyle = cell.mult === 3 ? '#ffffff' : '#04101f';
       ctx.font = `900 ${Math.max(9, Math.floor(badgeH * 0.74))}px Outfit, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`×${cell.mult}`, rx + 3 + badgeW / 2, ry + 3 + badgeH / 2 + 0.5);
+      ctx.fillText(`×${cell.mult}`, rx + 2 + badgeW / 2, ry + 2 + badgeH / 2 + 0.5);
     }
 
-    // Badge Compte à rebours ⏳N
+    // Badge Compte à rebours ⏳N (serré dans le coin haut)
     if (hasTimer) {
-      const tW = Math.max(25, rw * 0.52);
-      const tH = Math.max(15, rh * 0.28);
-      const tx = cell.mult > 1 ? rx + rw - tW - 3 : rx + 3;
-      const ty = ry + 3;
+      const tW = Math.max(23, rw * 0.46);
+      const tH = Math.max(14, rh * 0.24);
+      const tx = cell.mult > 1 ? rx + rw - tW - 2 : rx + 2;
+      const ty = ry + 2;
       this.drawRoundedRect(ctx, tx, ty, tW, tH, 6);
       ctx.fillStyle = cell.timer <= 2 ? '#dc2626' : '#991b1b';
       ctx.fill();
@@ -530,11 +544,11 @@ export class Renderer {
       ctx.fillText(`⏳${cell.timer}`, tx + tW / 2, ty + tH / 2 + 0.5);
     }
 
-    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 (avec reflet discret toutes les 3,6 s)
+    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 (coin haut-droit, reflet discret toutes les 10 s)
     if (cell.power && !(hasTimer && cell.mult > 1)) {
-      const badgeSize = Math.max(20, Math.floor(rh * 0.38));
-      const bx = rx + rw - badgeSize / 2 - 2;
-      const by = ry + badgeSize / 2 + 2;
+      const badgeSize = Math.max(17, Math.floor(rh * 0.31));
+      const bx = rx + rw - badgeSize * 0.42;
+      const by = ry + badgeSize * 0.42;
       const pulseColor = cell.power === 'bomb'
         ? '#ff2a55'
         : cell.power === 'lightning'
@@ -548,10 +562,10 @@ export class Renderer {
 
       if (pPulse > 0) {
         ctx.save();
-        ctx.globalAlpha = pPulse * 0.78;
+        ctx.globalAlpha = pPulse * 0.62;
         ctx.beginPath();
-        ctx.arc(bx, by, badgeSize * (0.54 + pPulse * 0.24), 0, Math.PI * 2);
-        ctx.lineWidth = 2.4;
+        ctx.arc(bx, by, badgeSize * (0.52 + pPulse * 0.2), 0, Math.PI * 2);
+        ctx.lineWidth = 2;
         ctx.strokeStyle = pulseColor;
         ctx.stroke();
         ctx.restore();
@@ -560,7 +574,7 @@ export class Renderer {
       ctx.save();
       if (pPulse > 0) {
         ctx.translate(bx, by);
-        const s = 1 + pPulse * 0.14;
+        const s = 1 + pPulse * 0.08;
         ctx.scale(s, s);
         ctx.translate(-bx, -by);
       }
@@ -569,7 +583,7 @@ export class Renderer {
       ctx.arc(bx, by, badgeSize / 2, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(7, 11, 24, 0.92)';
       ctx.fill();
-      ctx.lineWidth = 1.8 + pPulse * 1.1;
+      ctx.lineWidth = 1.6 + pPulse * 0.8;
       ctx.strokeStyle = strokeColor;
       ctx.stroke();
 
@@ -590,7 +604,7 @@ export class Renderer {
         ctx.stroke();
       } else {
         const icon = cell.power === 'bomb' ? '💣' : '🌈';
-        ctx.font = `${Math.max(12, Math.floor(badgeSize * 0.68))}px Outfit, sans-serif`;
+        ctx.font = `${Math.max(11, Math.floor(badgeSize * 0.64))}px Outfit, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(icon, bx, by + 0.5);
@@ -598,10 +612,10 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Pastille glace ❄️ ou ❄️×2
+    // Pastille glace ❄️ ou ❄️×2 (coin bas-gauche dégagé)
     if (iceLevel > 0) {
-      const pillW = iceLevel >= 2 ? Math.max(28, Math.floor(rh * 0.56)) : Math.max(16, Math.floor(rh * 0.34));
-      const pillH = Math.max(16, Math.floor(rh * 0.34));
+      const pillH = Math.max(14, Math.floor(rh * 0.29));
+      const pillW = iceLevel >= 2 ? Math.max(26, Math.floor(rh * 0.5)) : pillH;
       this.drawRoundedRect(ctx, rx + 2, ry + rh - pillH - 2, pillW, pillH, 6);
       ctx.fillStyle = iceLevel >= 2 ? 'rgba(3, 105, 161, 0.92)' : 'rgba(15, 23, 42, 0.8)';
       ctx.fill();
@@ -707,9 +721,9 @@ export class Renderer {
     ctx.restore();
 
     const pad = Math.max(2.5, cs * 0.075);
-    const badgeR = Math.max(10, cs * 0.17);
-    const bx = path[0][1] * cs + pad + badgeR;
-    const by = path[0][0] * cs + pad + badgeR;
+    const badgeR = Math.max(8, cs * 0.135);
+    const bx = path[0][1] * cs + pad + badgeR * 0.7;
+    const by = path[0][0] * cs + pad + badgeR * 0.7;
     ctx.beginPath();
     ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
     ctx.fillStyle = '#070b18';
