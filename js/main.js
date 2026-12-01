@@ -3,9 +3,10 @@ import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
-  findHintWord
-} from './words.js?v=36';
-import { Renderer } from './renderer.js?v=40';
+  findHintWord,
+  RARE_LETTERS
+} from './words.js?v=41';
+import { Renderer } from './renderer.js?v=41';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=34';
 
@@ -126,6 +127,10 @@ const state = {
   hintPath: null,
   hintWord: '',
   hintHitsIce: false,
+  hintIcon: '',
+  hintLabelText: '',
+  hintNotice: '',
+  hintNoticeTimer: null,
   hintStart: 0,
   hintDurationMs: HINT_DURATION_MS,
   hintTimer: null,
@@ -186,11 +191,14 @@ function buildLevelGrid(cfg) {
     grid[r][c].stone = true;
     grid[r][c].letter = '';
   }
-  // 2. Tuiles gelées ❄️ (simple = 1, double = 2)
+  // 2. Tuiles gelées ❄️ (simple = 1, double = 2) — éviter les lettres rares difficiles sous la glace
   const doubleCount = cfg.doubleIceCount || 0;
   for (let i = 0; i < (cfg.iceCount || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].ice = i < doubleCount ? 2 : 1;
+    if (RARE_LETTERS.has(grid[r][c].letter)) {
+      grid[r][c].letter = pickIceFriendlyLetter();
+    }
   }
   // 3. Tuiles Compte à rebours ⏳
   for (let i = 0; i < (cfg.timerCount || 0) && idx < coords.length; i++, idx++) {
@@ -229,6 +237,11 @@ function ensurePlayableGrid(force = false) {
   }
 }
 
+function pickIceFriendlyLetter() {
+  const pool = 'EEEEAAAAIIIOOOUURRSSNNTTLLDDCCMM';
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function shuffleGridLetters(silent = false) {
   const letters = [];
   for (let r = 0; r < GRID_SIZE; r++) {
@@ -242,14 +255,29 @@ function shuffleGridLetters(silent = false) {
     [letters[i], letters[j]] = [letters[j], letters[i]];
   }
   let k = 0;
+  const frozenRareCells = [];
+  const safeSwapCells = [];
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
       const cell = state.grid[r][c];
       if (cell && !cell.stone) {
         cell.letter = letters[k++];
         cell.scale = 0.5;
+        if ((cell.ice || 0) > 0 && RARE_LETTERS.has(cell.letter)) {
+          frozenRareCells.push(cell);
+        } else if ((cell.ice || 0) === 0 && !RARE_LETTERS.has(cell.letter)) {
+          safeSwapCells.push(cell);
+        }
       }
     }
+  }
+  // Prévenir l'apparition d'une lettre rare sur une tuile gelée après mélange
+  for (const fCell of frozenRareCells) {
+    if (safeSwapCells.length === 0) break;
+    const sCell = safeSwapCells.pop();
+    const tmp = fCell.letter;
+    fCell.letter = sCell.letter;
+    sCell.letter = tmp;
   }
   if (!silent) {
     sound.shuffle();
@@ -443,8 +471,13 @@ function updateLivePill(invalidShake = false) {
     if (state.hintWord) {
       liveWordPill.classList.add('hint-active');
       wordStrip?.classList.add('show-live');
-      const icon = state.hintHitsIce ? '💡❄️' : '💡';
-      liveWordPill.innerHTML = `<span class="live-hint-word">${icon} Indice : <strong>${state.hintWord}</strong></span>`;
+      const icon = state.hintIcon || (state.hintHitsIce ? '💡❄️' : '💡');
+      liveWordPill.innerHTML = state.hintLabelText
+        || `<span class="live-hint-word">${icon} Indice : <strong>${state.hintWord}</strong></span>`;
+    } else if (state.hintNotice) {
+      liveWordPill.classList.add('hint-active');
+      wordStrip?.classList.add('show-live');
+      liveWordPill.innerHTML = `<span class="live-hint-word">${state.hintNotice}</span>`;
     } else {
       liveWordPill.classList.remove('hint-active');
       wordStrip?.classList.remove('show-live');
@@ -574,10 +607,14 @@ function getCellFromPointer(clientX, clientY, requireTightHitbox = false) {
 
 function clearHint() {
   clearTimeout(state.hintTimer);
-  if (state.hintPath || state.hintWord) {
+  clearTimeout(state.hintNoticeTimer);
+  if (state.hintPath || state.hintWord || state.hintNotice) {
     state.hintPath = null;
     state.hintWord = '';
     state.hintHitsIce = false;
+    state.hintIcon = '';
+    state.hintLabelText = '';
+    state.hintNotice = '';
     updateLivePill();
     markDirty();
   }
@@ -1061,41 +1098,77 @@ hintBtn.addEventListener('click', () => {
     maxLen: needLong5 ? 7 : 6
   };
 
-  let hint = findHintWord(state.grid, hintOpts);
-  let reshuffled = false;
+  const hint = findHintWord(state.grid, hintOpts);
 
-  if (hasGoal && (!hint || !hint.matchesGoal)) {
-    for (let i = 0; i < 10; i++) {
-      shuffleGridLetters(true);
-      reshuffled = true;
-      hint = findHintWord(state.grid, hintOpts);
-      if (hint && hint.matchesGoal) break;
-    }
-  }
-
+  // Impasse totale absolue (aucun mot valide nulle part) : déblocage gratuit d'urgence
   if (!hint) {
     shuffleGridLetters(false);
     ensurePlayableGrid(true);
+    renderer.spawnPopup('🔀 PLATEAU BLOQUÉ', 2.0, 2.5, '#00f5ff', 1.1);
     return;
   }
 
-  state.hintsLeft--;
-  clearHint();
-  state.hintPath = hint.path;
-  state.hintWord = hint.word;
-  state.hintHitsIce = Boolean(hint.hitsIce);
-  state.hintStart = performance.now();
-  state.hintDurationMs = HINT_DURATION_MS;
-  sound.selectLetter(3);
-  if (reshuffled) {
-    renderer.spawnPopup('🔀 RE-MÉLANGE !', 1.4, 2.5, '#00f5ff', 1.05);
-  }
-  updateLivePill();
-  state.hintTimer = setTimeout(() => {
+  // Cas où un mot existe pour l'objectif (ou aucun objectif secondaire actif)
+  if (!hasGoal || hint.matchesGoal) {
+    state.hintsLeft--;
     clearHint();
-  }, HINT_DURATION_MS);
-  updateHUD();
-  markDirty();
+    const icon = hint.viaPower === 'bomb'
+      ? '💡💣'
+      : hint.viaPower === 'lightning'
+        ? '💡⚡'
+        : hint.viaPower === 'supernova'
+          ? '💡🌈'
+          : (hint.hitsIce ? '💡❄️' : '💡');
+
+    state.hintPath = hint.path;
+    state.hintWord = hint.word;
+    state.hintHitsIce = Boolean(hint.hitsIce);
+    state.hintIcon = icon;
+    state.hintLabelText = hint.viaPower
+      ? `<span class="live-hint-word">${icon} Bonus → ❄️ : <strong>${hint.word}</strong></span>`
+      : '';
+    state.hintStart = performance.now();
+    state.hintDurationMs = HINT_DURATION_MS;
+    sound.selectLetter(3);
+    updateLivePill();
+    state.hintTimer = setTimeout(() => {
+      clearHint();
+    }, HINT_DURATION_MS);
+    updateHUD();
+    markDirty();
+    return;
+  }
+
+  // Aucun mot défi possible : JAMAIS de mélange surprise, et l'indice n'est pas consommé
+  if (needIce && hint.nearIce) {
+    clearHint();
+    state.hintPath = hint.path;
+    state.hintWord = hint.word;
+    state.hintHitsIce = false;
+    state.hintIcon = '💡→❄️';
+    state.hintLabelText = `<span class="live-hint-word">Pas de ❄️ direct · joue près : <strong>${hint.word}</strong> (gratuit)</span>`;
+    state.hintStart = performance.now();
+    state.hintDurationMs = HINT_DURATION_MS;
+    sound.selectLetter(1);
+    updateLivePill();
+    state.hintTimer = setTimeout(() => {
+      clearHint();
+    }, HINT_DURATION_MS);
+    markDirty();
+    return;
+  }
+
+  clearHint();
+  state.hintNotice = needIce
+    ? 'Aucun mot ❄️ ici — utilise 🔀 Mélanger (indice conservé)'
+    : `Aucun mot ${needLong5 ? 5 : 4}+ let. ici — utilise 🔀 Mélanger (indice conservé)`;
+  sound.warn();
+  renderer.spawnPopup('🔀 ESSAIE MÉLANGER', 2.4, 2.5, '#ffea00', 1.1);
+  updateLivePill();
+  state.hintNoticeTimer = setTimeout(() => {
+    state.hintNotice = '';
+    if (state.tracePath.length === 0 && !state.hintWord) updateLivePill();
+  }, 4500);
 });
 
 // --- Sélecteur de Niveaux ---

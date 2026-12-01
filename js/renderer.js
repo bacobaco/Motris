@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=36';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=41';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -748,7 +748,8 @@ export class Renderer {
       const alpha = Math.min(fadeIn, fadeOut);
 
       if (alpha > 0.02) {
-        const label = `${state.hintHitsIce ? '💡❄️ ' : '💡 '}${state.hintWord}`;
+        const icon = state.hintIcon || (state.hintHitsIce ? '💡❄️' : '💡');
+        const label = `${icon} ${state.hintWord}`;
         let fontSize = Math.max(24, Math.floor(cs * 0.44));
         const maxPillW = this.width - 16;
 

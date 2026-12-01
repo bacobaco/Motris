@@ -118,9 +118,11 @@ export function findHintWord(grid, options = 4) {
 
   let bestGoal = null;
   let iceFallback = null;
+  let nearIceBest = null;
+  let nearIceFallback = null;
   let anyFallback = null;
   let nodes = 0;
-  const MAX_NODES = 30000;
+  const MAX_NODES = 35000;
 
   const dirs = [
     [-1, -1], [-1, 0], [-1, 1],
@@ -135,39 +137,96 @@ export function findHintWord(grid, options = 4) {
     }
   };
 
+  const isIce = Array.from({ length: size }, () => Array(size).fill(false));
+  const powerHitsIce = Array.from({ length: size }, () => Array(size).fill(null));
+  const isNearIce = Array.from({ length: size }, () => Array(size).fill(false));
+
+  if (opts.preferIce) {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        isIce[r][c] = (grid[r][c]?.ice || 0) > 0;
+      }
+    }
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const cell = grid[r][c];
+        if (!cell || cell.stone) continue;
+
+        if (!isIce[r][c]) {
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr;
+            const nc = c + dc;
+            if (nr >= 0 && nr < size && nc >= 0 && nc < size && isIce[nr][nc]) {
+              isNearIce[r][c] = true;
+              break;
+            }
+          }
+        }
+
+        if (cell.power === 'bomb') {
+          for (let dr = -1; dr <= 1 && !powerHitsIce[r][c]; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const nr = r + dr;
+              const nc = c + dc;
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size && isIce[nr][nc]) {
+                powerHitsIce[r][c] = 'bomb';
+                break;
+              }
+            }
+          }
+        } else if (cell.power === 'lightning') {
+          for (let col = 0; col < size; col++) {
+            if (isIce[r][col]) {
+              powerHitsIce[r][c] = 'lightning';
+              break;
+            }
+          }
+        } else if (cell.power === 'supernova') {
+          for (let k = 0; k < size; k++) {
+            if (isIce[r][k] || isIce[k][c]) {
+              powerHitsIce[r][c] = 'supernova';
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
   let starts = [];
   if (opts.preferIce) {
-    const frozenStarts = [];
-    const nearFrozenStarts = [];
+    const directTargets = [];
+    const nearTargets = [];
     const otherStarts = [];
 
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         const cell = grid[r][c];
         if (!cell || cell.stone) continue;
-        if ((cell.ice || 0) > 0) {
-          frozenStarts.push([r, c]);
+        if (isIce[r][c] || powerHitsIce[r][c]) {
+          directTargets.push([r, c]);
         } else {
-          let near = false;
-          for (let dr = -1; dr <= 1 && !near; dr++) {
-            for (let dc = -1; dc <= 1; dc++) {
+          let nearDirect = isNearIce[r][c];
+          if (!nearDirect) {
+            for (const [dr, dc] of dirs) {
               const nr = r + dr;
               const nc = c + dc;
-              if (nr >= 0 && nr < size && nc >= 0 && nc < size && (grid[nr][nc]?.ice || 0) > 0) {
-                near = true;
+              if (nr >= 0 && nr < size && nc >= 0 && nc < size && powerHitsIce[nr][nc]) {
+                nearDirect = true;
                 break;
               }
             }
           }
-          if (near) nearFrozenStarts.push([r, c]);
+          if (nearDirect) nearTargets.push([r, c]);
           else otherStarts.push([r, c]);
         }
       }
     }
-    shuffleArr(frozenStarts);
-    shuffleArr(nearFrozenStarts);
+    shuffleArr(directTargets);
+    shuffleArr(nearTargets);
     shuffleArr(otherStarts);
-    starts = [...frozenStarts, ...nearFrozenStarts, ...otherStarts];
+    starts = [...directTargets, ...nearTargets, ...otherStarts];
   } else {
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
@@ -177,30 +236,39 @@ export function findHintWord(grid, options = 4) {
     shuffleArr(starts);
   }
 
-  function dfs(r, c, word, hasFrozen) {
+  function dfs(r, c, word, hasDirectIce, hitPower, touchesNearIce) {
     if (bestGoal || nodes >= MAX_NODES) return;
     nodes++;
 
     if (word.length >= opts.minLen && WORD_SET.has(word)) {
       const copy = path.map(([pr, pc]) => [pr, pc]);
       if (opts.preferIce) {
-        if (hasFrozen && word.length >= Math.max(opts.minLen, 4)) {
-          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: true };
+        const hitsIce = hasDirectIce || Boolean(hitPower);
+        const viaPower = hasDirectIce ? null : hitPower;
+        if (hitsIce && word.length >= Math.max(opts.minLen, 4)) {
+          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
           return;
         }
-        if (hasFrozen && !iceFallback) {
-          iceFallback = { word, path: copy, matchesGoal: true, hitsIce: true };
+        if (hitsIce && !iceFallback) {
+          iceFallback = { word, path: copy, matchesGoal: true, hitsIce: true, viaPower, nearIce: false };
+        }
+        if (touchesNearIce) {
+          if (word.length >= Math.max(opts.minLen, 4) && !nearIceBest) {
+            nearIceBest = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: true };
+          } else if (!nearIceFallback) {
+            nearIceFallback = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: true };
+          }
         }
         if (!anyFallback) {
-          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: false };
+          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: false, viaPower: null, nearIce: false };
         }
       } else {
         if (word.length >= opts.preferredMinLen) {
-          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: hasFrozen };
+          bestGoal = { word, path: copy, matchesGoal: true, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
           return;
         }
         if (!anyFallback) {
-          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: hasFrozen };
+          anyFallback = { word, path: copy, matchesGoal: false, hitsIce: hasDirectIce, viaPower: null, nearIce: false };
         }
       }
     }
@@ -219,7 +287,14 @@ export function findHintWord(grid, options = 4) {
 
       visited[nr][nc] = true;
       path.push([nr, nc]);
-      dfs(nr, nc, nextWord, hasFrozen || (nextCell.ice || 0) > 0);
+      dfs(
+        nr,
+        nc,
+        nextWord,
+        hasDirectIce || isIce[nr][nc],
+        hitPower || powerHitsIce[nr][nc],
+        touchesNearIce || isNearIce[nr][nc]
+      );
       path.pop();
       visited[nr][nc] = false;
       if (bestGoal || nodes >= MAX_NODES) return;
@@ -231,13 +306,11 @@ export function findHintWord(grid, options = 4) {
     const ch = cell.letter;
     visited[sr][sc] = true;
     path.push([sr, sc]);
-    dfs(sr, sc, ch, (cell.ice || 0) > 0);
+    dfs(sr, sc, ch, isIce[sr][sc], powerHitsIce[sr][sc], isNearIce[sr][sc]);
     path.pop();
     visited[sr][sc] = false;
     if (bestGoal || nodes >= MAX_NODES) break;
   }
 
-  if (bestGoal) return bestGoal;
-  if (iceFallback) return iceFallback;
-  return anyFallback;
+  return bestGoal || iceFallback || nearIceBest || nearIceFallback || anyFallback;
 }
