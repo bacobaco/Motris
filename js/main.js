@@ -22,6 +22,7 @@ const boardFrame = document.getElementById('boardFrame');
 const levelBadge = document.getElementById('levelBadge');
 const movesVal = document.getElementById('movesVal');
 const scoreVal = document.getElementById('scoreVal');
+const totalScoreVal = document.getElementById('totalScoreVal');
 const goalFill = document.getElementById('goalFill');
 const goalScoreText = document.getElementById('goalScoreText');
 const minLenChip = document.getElementById('minLenChip');
@@ -37,12 +38,15 @@ const starMarks = [
 const wordStrip = document.getElementById('wordStrip');
 const wordsBar = document.getElementById('wordsBar');
 const liveWordPill = document.getElementById('liveWordPill');
+const toolsBar = document.getElementById('toolsBar');
 const shuffleBtn = document.getElementById('shuffleBtn');
 const hintBtn = document.getElementById('hintBtn');
+const finishLevelBtn = document.getElementById('finishLevelBtn');
 
 const startOverlay = document.getElementById('startOverlay');
 const winOverlay = document.getElementById('winOverlay');
 const failOverlay = document.getElementById('failOverlay');
+const introTotalScore = document.getElementById('introTotalScore');
 const introLevelTitle = document.getElementById('introLevelTitle');
 const introLevelChips = document.getElementById('introLevelChips');
 
@@ -52,6 +56,7 @@ const winScore = document.getElementById('winScore');
 const winBonus = document.getElementById('winBonus');
 const winBestWord = document.getElementById('winBestWord');
 const winWordCount = document.getElementById('winWordCount');
+const winTotalScore = document.getElementById('winTotalScore');
 const winNextTitle = document.getElementById('winNextTitle');
 const winNextMeta = document.getElementById('winNextMeta');
 
@@ -98,6 +103,23 @@ function saveProgress() {
 
 const progress = loadProgress();
 
+function getTotalBestScore() {
+  return Object.values(progress.bestScores || {}).reduce((sum, s) => sum + (s || 0), 0);
+}
+
+function getLiveTotalScore() {
+  const cfg = state.levelCfg;
+  const prevBest = cfg ? (progress.bestScores?.[cfg.level] || 0) : 0;
+  const delta = Math.max(0, state.score - prevBest);
+  return getTotalBestScore() + delta;
+}
+
+function computeLevelStars(score, movesLeft, cfg) {
+  const byScore = score >= cfg.star3 ? 3 : score >= cfg.star2 ? 2 : 1;
+  const byMoves = movesLeft >= 5 ? 3 : movesLeft >= 3 ? 2 : 1;
+  return Math.max(byScore, byMoves);
+}
+
 const state = {
   phase: 'MENU', // 'MENU' | 'PLAYING' | 'CLEARING' | 'WIN' | 'FAIL'
   levelNum: progress.highestUnlocked || 1,
@@ -121,6 +143,7 @@ const state = {
   bestWord: '',
   bestWordPts: 0,
   validatedWords: [],
+  scoreGoalAnnounced: false,
 
   isTracing: false,
   tracePath: [],
@@ -304,6 +327,9 @@ function getLevelChips(cfg) {
 
 function updateIntroOverlay() {
   const cfg = getLevelConfig(state.levelNum);
+  if (introTotalScore) {
+    introTotalScore.textContent = getTotalBestScore().toLocaleString('fr-FR');
+  }
   introLevelTitle.textContent = `Niveau ${cfg.level} — ${cfg.title}`;
   introLevelChips.innerHTML = getLevelChips(cfg)
     .map(c => `<span class="preview-chip">${c}</span>`)
@@ -334,6 +360,7 @@ function startLevel(levelNum) {
   state.bestWord = '';
   state.bestWordPts = 0;
   state.validatedWords = [];
+  state.scoreGoalAnnounced = false;
 
   state.isTracing = false;
   state.tracePath = [];
@@ -379,7 +406,13 @@ function isSubGoalComplete() {
 }
 
 function isLevelWon() {
-  return state.score >= state.levelCfg.targetScore && isSubGoalComplete();
+  const cfg = state.levelCfg;
+  if (cfg.goalType === 'score') {
+    if (state.score < cfg.targetScore) return false;
+    // Sur un niveau « Score », on laisse le joueur utiliser ses coups restants jusqu'à 3★ ou 0 coup (ou cliquer sur Valider)
+    return state.score >= cfg.star3 || state.movesLeft <= 0;
+  }
+  return state.score >= cfg.targetScore && isSubGoalComplete();
 }
 
 function updateHUD() {
@@ -388,6 +421,9 @@ function updateHUD() {
   movesVal.textContent = String(state.movesLeft);
   movesVal.classList.toggle('low', state.movesLeft <= 3);
   scoreVal.textContent = state.score.toLocaleString('fr-FR');
+  if (totalScoreVal) {
+    totalScoreVal.textContent = getLiveTotalScore().toLocaleString('fr-FR');
+  }
 
   // Barre d'objectif & étoiles (échelle sur star3)
   const pct = Math.min(100, Math.round((state.score / cfg.star3) * 100));
@@ -442,6 +478,23 @@ function updateHUD() {
   shuffleBtn.disabled = state.shufflesLeft <= 0 || state.phase !== 'PLAYING';
   hintBtn.textContent = `💡 Indice (${state.hintsLeft})`;
   hintBtn.disabled = state.hintsLeft <= 0 || state.phase !== 'PLAYING';
+
+  const canFinishNow = (
+    state.phase === 'PLAYING'
+    && cfg.goalType === 'score'
+    && state.score >= cfg.targetScore
+    && state.movesLeft > 0
+  );
+  if (toolsBar) toolsBar.classList.toggle('can-finish', canFinishNow);
+  if (finishLevelBtn) {
+    if (canFinishNow) {
+      const previewStars = computeLevelStars(state.score + state.movesLeft * 300, state.movesLeft, cfg);
+      finishLevelBtn.style.display = 'block';
+      finishLevelBtn.textContent = `🏁 Valider (${previewStars}★)`;
+    } else {
+      finishLevelBtn.style.display = 'none';
+    }
+  }
 }
 
 // --- Pilule mot en direct ---
@@ -1014,9 +1067,12 @@ function finishClearing() {
   updateHUD();
   markDirty();
 
-  // Vérification victoire / défaite
+  // Vérification victoire / objectif 1★ atteint / défaite
   if (isLevelWon()) {
     triggerLevelWin();
+  } else if (state.levelCfg.goalType === 'score' && state.score >= state.levelCfg.targetScore && !state.scoreGoalAnnounced) {
+    state.scoreGoalAnnounced = true;
+    renderer.spawnPopup('★ 1★ ATTEINT ! CONTINUE POUR ★★/★★★', 2.0, 2.5, '#00ff88', 1.12);
   } else if (state.movesLeft <= 0) {
     triggerLevelFail();
   }
@@ -1027,13 +1083,14 @@ function triggerLevelWin() {
   sound.levelWin();
 
   const cfg = state.levelCfg;
-  const moveBonus = state.movesLeft * 300;
+  const savedMoves = state.movesLeft;
+  const moveBonus = savedMoves * 300;
   state.score += moveBonus;
   updateHUD();
 
-  const stars = state.score >= cfg.star3 ? 3 : state.score >= cfg.star2 ? 2 : 1;
+  const stars = computeLevelStars(state.score, savedMoves, cfg);
 
-  // Sauvegarde progression
+  // Sauvegarde progression (préserve strictement les clés existantes dans localStorage)
   if (cfg.level >= progress.highestUnlocked) {
     progress.highestUnlocked = cfg.level + 1;
   }
@@ -1046,10 +1103,13 @@ function triggerLevelWin() {
     .map(i => `<span class="win-star ${i <= stars ? 'lit' : ''}">★</span>`)
     .join('');
   winScore.textContent = state.score.toLocaleString('fr-FR');
-  winBonus.textContent = `+${moveBonus.toLocaleString('fr-FR')} (${state.movesLeft} coups)`;
+  winBonus.textContent = `+${moveBonus.toLocaleString('fr-FR')} (${savedMoves} coups)`;
   winBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
   const wc = state.validatedWords.length;
   winWordCount.textContent = `${wc} mot${wc > 1 ? 's' : ''}`;
+  if (winTotalScore) {
+    winTotalScore.textContent = getTotalBestScore().toLocaleString('fr-FR');
+  }
 
   const nextCfg = getLevelConfig(cfg.level + 1);
   winNextTitle.textContent = `Suivant : Niveau ${nextCfg.level} — ${nextCfg.title}`;
@@ -1204,8 +1264,9 @@ function openLevelsModal() {
   disarmResetButton();
   levelsGrid.innerHTML = '';
   const totalStars = Object.values(progress.stars || {}).reduce((acc, s) => acc + (s || 0), 0);
+  const totalScore = getTotalBestScore();
   if (levelsSummary) {
-    levelsSummary.textContent = `⭐ ${totalStars} étoiles • Niv. ${progress.highestUnlocked} débloqué`;
+    levelsSummary.textContent = `🏆 ${totalScore.toLocaleString('fr-FR')} pts • ⭐ ${totalStars} étoiles • Niv. ${progress.highestUnlocked}`;
   }
   const maxShow = Math.max(16, progress.highestUnlocked + 4);
   for (let i = 1; i <= maxShow; i++) {
@@ -1273,6 +1334,11 @@ levelsModal.addEventListener('click', (e) => {
 
 // --- Boutons Overlays, Son & Aide ---
 document.getElementById('playBtn').addEventListener('click', () => startLevel(state.levelNum));
+finishLevelBtn?.addEventListener('click', () => {
+  if (state.phase === 'PLAYING' && state.levelCfg.goalType === 'score' && state.score >= state.levelCfg.targetScore) {
+    triggerLevelWin();
+  }
+});
 document.getElementById('nextLevelBtn').addEventListener('click', () => startLevel(state.levelNum + 1));
 document.getElementById('retryWinBtn').addEventListener('click', () => startLevel(state.levelNum));
 document.getElementById('winLevelsBtn')?.addEventListener('click', openLevelsModal);

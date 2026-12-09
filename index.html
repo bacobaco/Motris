@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=44" />
+  <link rel="stylesheet" href="style.css?v=45" />
 </head>
 
 <body>
@@ -30,12 +30,16 @@
           <span class="hud-label">SCORE</span>
           <span class="hud-value accent" id="scoreVal">0</span>
         </div>
+        <div class="hud-pill total-pill">
+          <span class="hud-label">🏆 TOTAL</span>
+          <span class="hud-value total" id="totalScoreVal">0</span>
+        </div>
       </div>
 
       <div class="header-actions">
         <button class="icon-btn" id="soundBtn" title="Son" aria-label="Son">🔊</button>
         <button class="icon-btn" id="levelsBtn" title="Niveaux" aria-label="Niveaux">🗺️</button>
-        <button class="icon-btn" id="helpBtn" title="Règles" aria-label="Règles">📖</button>
+        <button class="icon-btn help-icon-btn" id="helpBtn" title="Règles du jeu" aria-label="Règles du jeu">?</button>
       </div>
     </header>
 
@@ -85,6 +89,7 @@
             <h1 class="hero-title">MOTRIS</h1>
             <p class="hero-sub">Glisse ton doigt sur des lettres voisines pour former des mots français et déclencher
               des explosions !</p>
+            <div class="total-banner">🏆 Score total : <strong id="introTotalScore">0</strong> pts</div>
             <div class="level-preview-box">
               <strong id="introLevelTitle">Niveau 1 — Échauffement Néon</strong>
               <div class="preview-chips" id="introLevelChips"></div>
@@ -129,6 +134,7 @@
                 <span class="stat-num" id="winWordCount">0</span>
               </div>
             </div>
+            <div class="total-banner">🏆 Score total : <strong id="winTotalScore">0</strong> pts</div>
             <div class="next-level-box" id="winNextPreview">
               <strong id="winNextTitle">Prochain : Niveau 2</strong>
               <span id="winNextMeta">Objectif…</span>
@@ -166,9 +172,10 @@
       </div>
 
       <!-- Barre d'outils collée sous la grille -->
-      <section class="tools-bar">
+      <section class="tools-bar" id="toolsBar">
         <button class="tool-btn shuffle-btn" id="shuffleBtn">🔀 Mélanger (2)</button>
         <button class="tool-btn hint-btn" id="hintBtn">💡 Indice (2)</button>
+        <button class="tool-btn finish-btn" id="finishLevelBtn" style="display:none;">🏁 Valider</button>
       </section>
     </main>
   </div>
@@ -227,13 +234,18 @@
           <br />• <strong>⏳ Compte à rebours</strong> : utilise cette lettre avant 0, sinon <strong>-2 coups</strong> !
           <br />• <strong>4+ LET.</strong> : dès le niveau 6, seuls les mots de 4 lettres ou plus comptent.
         </li>
+        <li><strong>Étoiles ★</strong> : <strong>1★</strong> pour l'objectif réussi ; <strong>2★</strong> et
+          <strong>3★</strong> en dépassant le score cible <strong>ou</strong> en gagnant avec <strong>3+ / 5+ coups
+            d'avance</strong> ! Sur un niveau « Score », tu peux continuer tes coups après 1★ pour grimper ou cliquer
+          sur <strong>🏁 Valider</strong>.
+        </li>
         <li><strong>Définitions</strong> : clique ou survole n'importe quel mot validé au-dessus du plateau pour voir sa
-          définition Wiktionnaire.</li>
+          définition Wiktionnaire et ses points.</li>
       </ul>
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=44"></script>
+  <script type="module" src="js/main.js?v=45"></script>
 </body>
 
 </html>

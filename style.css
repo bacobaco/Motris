@@ -50,6 +50,7 @@ body {
 /* En-tête */
 .top-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -84,7 +85,10 @@ body {
 }
 
 .hud-pills {
-  display: flex;
+  order: 3;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 0.85fr 1fr 1.15fr;
   gap: 6px;
 }
 
@@ -92,11 +96,16 @@ body {
   background: var(--bg-panel);
   border: 1px solid var(--border-glass);
   border-radius: 12px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 70px;
+  min-width: 0;
+}
+
+.hud-pill.total-pill {
+  border-color: rgba(255, 234, 0, 0.45);
+  background: rgba(255, 234, 0, 0.08);
 }
 
 .hud-label {
@@ -104,16 +113,21 @@ body {
   font-weight: 700;
   color: #cbd5e1;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .hud-value {
-  font-size: 1.32rem;
+  font-size: 1.28rem;
   line-height: 1.15;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
 .hud-value.accent {
+  color: var(--neon-cyan);
+}
+
+.hud-value.total {
   color: var(--neon-gold);
 }
 
@@ -135,6 +149,7 @@ body {
 .header-actions {
   display: flex;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -150,6 +165,14 @@ body {
   display: grid;
   place-items: center;
   transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.help-icon-btn {
+  border-color: rgba(0, 245, 255, 0.58);
+  background: rgba(0, 245, 255, 0.16);
+  color: #b3ffff;
+  font-weight: 900;
+  font-size: 1.38rem;
 }
 
 .icon-btn:hover {
@@ -296,7 +319,7 @@ body {
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  --board-size: min(100%, calc(100dvh - 210px));
+  --board-size: min(100%, calc(100dvh - 255px));
 }
 
 /* Bandeau unifié mots validés / mot en cours (1 ligne en portrait/mobile) */
@@ -491,6 +514,10 @@ body {
   gap: 8px;
 }
 
+.tools-bar.can-finish {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 .tool-btn {
   padding: 11px 14px;
   border-radius: 13px;
@@ -524,6 +551,28 @@ body {
   border-color: rgba(255, 234, 0, 0.5);
   background: rgba(255, 234, 0, 0.14);
   color: #ffff8d;
+}
+
+.finish-btn {
+  border-color: rgba(0, 255, 136, 0.72);
+  background: rgba(0, 255, 136, 0.22);
+  color: #86efac;
+}
+
+.total-banner {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 234, 0, 0.12);
+  border: 1px solid rgba(255, 234, 0, 0.48);
+  color: #fef08a;
+  font-size: 0.94rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.total-banner strong {
+  color: var(--neon-gold);
+  font-size: 1.04rem;
 }
 
 /* Overlays (sans backdrop-filter lourd pour fluidité sur vieilles tablettes) */
@@ -1045,23 +1094,31 @@ body {
     padding: 3px 8px;
   }
 
+  .hud-pills {
+    gap: 5px;
+  }
+
   .hud-pill {
-    padding: 2px 8px;
-    min-width: 54px;
+    padding: 2px 6px;
+    min-width: 0;
   }
 
   .hud-label {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
   }
 
   .hud-value {
-    font-size: 1.04rem;
+    font-size: 1rem;
   }
 
   .icon-btn {
-    width: 35px;
-    height: 35px;
-    font-size: 1.08rem;
+    width: 36px;
+    height: 36px;
+    font-size: 1.12rem;
+  }
+
+  .help-icon-btn {
+    font-size: 1.24rem;
   }
 
   .goal-bar {
@@ -1106,7 +1163,7 @@ body {
   }
 
   .play-column {
-    --board-size: min(100%, calc(100dvh - 170px));
+    --board-size: min(100%, calc(100dvh - 220px));
     gap: 4px;
   }
 
@@ -1159,8 +1216,17 @@ body {
   }
 
   .tool-btn {
-    padding: 9px 10px;
-    font-size: 0.88rem;
+    padding: 9px 7px;
+    font-size: 0.84rem;
+  }
+
+  .total-banner {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+  }
+
+  .total-banner strong {
+    font-size: 0.9rem;
   }
 
   .overlay {
@@ -1313,8 +1379,8 @@ body {
   }
 
   .hud-pill {
-    padding: 6px 16px;
-    min-width: 96px;
+    padding: 6px 12px;
+    min-width: 0;
   }
 
   .hud-label {
@@ -1322,7 +1388,7 @@ body {
   }
 
   .hud-value {
-    font-size: 1.72rem;
+    font-size: 1.65rem;
   }
 
   .icon-btn {
@@ -1330,6 +1396,10 @@ body {
     height: 52px;
     font-size: 1.55rem;
     border-radius: 13px;
+  }
+
+  .help-icon-btn {
+    font-size: 1.68rem;
   }
 
   .goal-bar {
@@ -1381,7 +1451,7 @@ body {
   }
 
   .play-column {
-    --board-size: min(100%, calc(100dvh - 308px));
+    --board-size: min(100%, calc(100dvh - 365px));
     gap: 8px;
   }
 
@@ -1631,16 +1701,15 @@ body {
   }
 
   .hud-pill {
-    flex: 1;
-    padding: 7px 14px;
+    padding: 7px 10px;
   }
 
   .hud-label {
-    font-size: 0.84rem;
+    font-size: 0.8rem;
   }
 
   .hud-value {
-    font-size: 1.68rem;
+    font-size: 1.52rem;
   }
 
   .icon-btn {
@@ -1648,6 +1717,10 @@ body {
     height: 48px;
     font-size: 1.45rem;
     border-radius: 12px;
+  }
+
+  .help-icon-btn {
+    font-size: 1.58rem;
   }
 
   .goal-bar {
