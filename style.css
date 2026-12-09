@@ -167,6 +167,11 @@ body {
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
+.gold-icon-btn {
+  border-color: rgba(255, 234, 0, 0.55);
+  background: rgba(255, 234, 0, 0.14);
+}
+
 .help-icon-btn {
   border-color: rgba(0, 245, 255, 0.58);
   background: rgba(0, 245, 255, 0.16);
@@ -701,6 +706,81 @@ body {
   gap: 8px;
 }
 
+.intro-actions.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.publish-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.publish-box.modal-publish {
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.publish-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-glass);
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  outline: none;
+  user-select: text;
+  touch-action: manipulation;
+}
+
+.name-input:focus {
+  border-color: var(--neon-cyan);
+}
+
+.publish-btn {
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(0, 255, 136, 0.65);
+  background: rgba(0, 255, 136, 0.18);
+  color: #86efac;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.publish-btn:active {
+  transform: scale(0.96);
+}
+
+.publish-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.publish-status {
+  min-height: 1.1em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #86efac;
+  text-align: center;
+}
+
+.publish-status.err {
+  color: #fda4af;
+}
+
 .primary-btn {
   width: 100%;
   padding: 14px 16px;
@@ -1078,6 +1158,93 @@ body {
   color: var(--text-main);
 }
 
+/* Classement Top 10 Mondial */
+.leaderboard-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+
+.lb-empty {
+  text-align: center;
+  padding: 20px 10px;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.78);
+}
+
+.lb-row.top1 {
+  border-color: rgba(255, 234, 0, 0.72);
+  background: rgba(255, 234, 0, 0.12);
+}
+
+.lb-row.top2 {
+  border-color: rgba(226, 232, 240, 0.58);
+  background: rgba(226, 232, 240, 0.08);
+}
+
+.lb-row.top3 {
+  border-color: rgba(251, 146, 60, 0.6);
+  background: rgba(251, 146, 60, 0.1);
+}
+
+.lb-row.me {
+  box-shadow: inset 0 0 0 1.5px var(--neon-cyan);
+}
+
+.lb-rank {
+  min-width: 30px;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #cbd5e1;
+}
+
+.lb-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lb-name {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.lb-score {
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: var(--neon-gold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Smartphones (compact mais lisible) */
 @media (max-width: 520px) {
   .app-shell {
@@ -1111,14 +1278,18 @@ body {
     font-size: 1rem;
   }
 
+  .header-actions {
+    gap: 4px;
+  }
+
   .icon-btn {
-    width: 36px;
-    height: 36px;
-    font-size: 1.12rem;
+    width: 34px;
+    height: 34px;
+    font-size: 1.05rem;
   }
 
   .help-icon-btn {
-    font-size: 1.24rem;
+    font-size: 1.18rem;
   }
 
   .goal-bar {
@@ -1312,8 +1483,22 @@ body {
   }
 
   .secondary-btn {
-    padding: 8px 10px;
-    font-size: 0.84rem;
+    padding: 8px 6px;
+    font-size: 0.8rem;
+  }
+
+  .name-input {
+    padding: 7px 9px;
+    font-size: 0.82rem;
+  }
+
+  .publish-btn {
+    padding: 7px 10px;
+    font-size: 0.82rem;
+  }
+
+  .publish-status {
+    font-size: 0.72rem;
   }
 
   .modal-card {

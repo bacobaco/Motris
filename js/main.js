@@ -9,6 +9,11 @@ import {
 import { Renderer } from './renderer.js?v=43';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=42';
+import {
+  getPlayerProfile,
+  fetchTop10,
+  submitPlayerScore
+} from './leaderboard.js?v=46';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 260;
@@ -57,6 +62,9 @@ const winBonus = document.getElementById('winBonus');
 const winBestWord = document.getElementById('winBestWord');
 const winWordCount = document.getElementById('winWordCount');
 const winTotalScore = document.getElementById('winTotalScore');
+const winPlayerInput = document.getElementById('winPlayerInput');
+const winPublishBtn = document.getElementById('winPublishBtn');
+const winPublishStatus = document.getElementById('winPublishStatus');
 const winNextTitle = document.getElementById('winNextTitle');
 const winNextMeta = document.getElementById('winNextMeta');
 
@@ -64,6 +72,12 @@ const failScore = document.getElementById('failScore');
 const failBestWord = document.getElementById('failBestWord');
 const failGoalInfo = document.getElementById('failGoalInfo');
 
+const leaderboardModal = document.getElementById('leaderboardModal');
+const leaderboardList = document.getElementById('leaderboardList');
+const lbMySummary = document.getElementById('lbMySummary');
+const lbPlayerInput = document.getElementById('lbPlayerInput');
+const lbPublishBtn = document.getElementById('lbPublishBtn');
+const lbPublishStatus = document.getElementById('lbPublishStatus');
 const levelsModal = document.getElementById('levelsModal');
 const levelsGrid = document.getElementById('levelsGrid');
 const levelsSummary = document.getElementById('levelsSummary');
@@ -105,6 +119,10 @@ const progress = loadProgress();
 
 function getTotalBestScore() {
   return Object.values(progress.bestScores || {}).reduce((sum, s) => sum + (s || 0), 0);
+}
+
+function getTotalStars() {
+  return Object.values(progress.stars || {}).reduce((sum, s) => sum + (s || 0), 0);
 }
 
 function getLiveTotalScore() {
@@ -1115,6 +1133,8 @@ function triggerLevelWin() {
   winNextTitle.textContent = `Suivant : Niveau ${nextCfg.level} — ${nextCfg.title}`;
   winNextMeta.textContent = getLevelChips(nextCfg).join('  •  ');
   winOverlay.classList.add('active');
+
+  syncWinLeaderboardUI();
 }
 
 function triggerLevelFail() {
@@ -1242,6 +1262,114 @@ hintBtn.addEventListener('click', () => {
   }, 4500);
 });
 
+// --- Classement Top 10 Mondial (Supabase) ---
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function setPublishStatus(el, msg, isErr = false) {
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle('err', isErr);
+}
+
+async function publishCurrentTotal(nameValue, statusEl, btnEl, refreshModal = false) {
+  const cleanName = String(nameValue || '').trim();
+  if (!cleanName) {
+    setPublishStatus(statusEl, 'Entre d’abord ton prénom ou pseudo.', true);
+    return false;
+  }
+  const totalScore = getTotalBestScore();
+  if (totalScore <= 0) {
+    setPublishStatus(statusEl, 'Termine au moins un niveau avant de publier.', true);
+    return false;
+  }
+
+  if (btnEl) btnEl.disabled = true;
+  setPublishStatus(statusEl, 'Envoi en cours…');
+  try {
+    await submitPlayerScore({
+      name: cleanName,
+      score: totalScore,
+      stars: getTotalStars(),
+      level: progress.highestUnlocked || 1
+    });
+    if (winPlayerInput && winPlayerInput.value !== cleanName) winPlayerInput.value = cleanName;
+    if (lbPlayerInput && lbPlayerInput.value !== cleanName) lbPlayerInput.value = cleanName;
+    setPublishStatus(statusEl, `✅ Score (${totalScore.toLocaleString('fr-FR')} pts) enregistré !`);
+    if (refreshModal) {
+      await loadLeaderboardRows();
+    }
+    return true;
+  } catch {
+    setPublishStatus(statusEl, 'Impossible de joindre le classement (réseau).', true);
+    return false;
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+
+function syncWinLeaderboardUI() {
+  const profile = getPlayerProfile();
+  if (winPlayerInput) winPlayerInput.value = profile.name || '';
+  if (profile.name && getTotalBestScore() > 0) {
+    publishCurrentTotal(profile.name, winPublishStatus, winPublishBtn, false);
+  } else {
+    setPublishStatus(winPublishStatus, 'Entre ton prénom pour apparaître dans le Top 10 !');
+  }
+}
+
+async function loadLeaderboardRows() {
+  if (!leaderboardList) return;
+  leaderboardList.innerHTML = '<div class="lb-empty">Chargement du classement…</div>';
+  try {
+    const rows = await fetchTop10();
+    if (!rows || rows.length === 0) {
+      leaderboardList.innerHTML = '<div class="lb-empty">Aucun score enregistré pour l’instant. Sois le 1er ! 🏆</div>';
+      return;
+    }
+    const myName = (getPlayerProfile().name || '').trim().toLowerCase();
+    const medals = ['🥇', '🥈', '🥉'];
+    leaderboardList.innerHTML = rows.map((row, idx) => {
+      const rankClass = idx < 3 ? `top${idx + 1}` : '';
+      const isMe = myName && String(row.player_name || '').trim().toLowerCase() === myName;
+      const rankText = medals[idx] || String(idx + 1);
+      return (
+        `<div class="lb-row ${rankClass} ${isMe ? 'me' : ''}">` +
+        `<span class="lb-rank">${rankText}</span>` +
+        `<div class="lb-info">` +
+        `<span class="lb-name">${escapeHtml(row.player_name)}</span>` +
+        `<span class="lb-sub">Niv. ${row.level} • ⭐ ${row.stars}</span>` +
+        `</div>` +
+        `<span class="lb-score">${Number(row.score || 0).toLocaleString('fr-FR')} pts</span>` +
+        `</div>`
+      );
+    }).join('');
+  } catch {
+    leaderboardList.innerHTML = '<div class="lb-empty">Classement indisponible sans connexion internet.</div>';
+  }
+}
+
+function openLeaderboardModal() {
+  if (!leaderboardModal) return;
+  const profile = getPlayerProfile();
+  if (lbMySummary) {
+    lbMySummary.textContent = `Ton score : ${getTotalBestScore().toLocaleString('fr-FR')} pts • ⭐ ${getTotalStars()}`;
+  }
+  if (lbPlayerInput) lbPlayerInput.value = profile.name || '';
+  setPublishStatus(lbPublishStatus, '');
+  leaderboardModal.classList.add('open');
+  loadLeaderboardRows();
+}
+
+function closeLeaderboardModal() {
+  leaderboardModal?.classList.remove('open');
+}
+
 // --- Sélecteur de Niveaux ---
 const resetLevelsBtn = document.getElementById('resetLevelsBtn');
 let resetArmTimer = null;
@@ -1323,6 +1451,32 @@ resetLevelsBtn?.addEventListener('click', () => {
   startLevel(1);
   sound.shuffle();
   renderer.spawnPopup('🔄 PROGRESSION RÉINITIALISÉE', 2.5, 2.5, '#00f5ff', 1.05);
+});
+
+document.getElementById('leaderboardBtn')?.addEventListener('click', openLeaderboardModal);
+document.getElementById('introLeaderboardBtn')?.addEventListener('click', openLeaderboardModal);
+document.getElementById('closeLeaderboardBtn')?.addEventListener('click', closeLeaderboardModal);
+document.getElementById('refreshLeaderboardBtn')?.addEventListener('click', loadLeaderboardRows);
+leaderboardModal?.addEventListener('click', (e) => {
+  if (e.target === leaderboardModal) closeLeaderboardModal();
+});
+winPublishBtn?.addEventListener('click', () => {
+  publishCurrentTotal(winPlayerInput?.value, winPublishStatus, winPublishBtn, false);
+});
+winPlayerInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    publishCurrentTotal(winPlayerInput?.value, winPublishStatus, winPublishBtn, false);
+  }
+});
+lbPublishBtn?.addEventListener('click', () => {
+  publishCurrentTotal(lbPlayerInput?.value, lbPublishStatus, lbPublishBtn, true);
+});
+lbPlayerInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    publishCurrentTotal(lbPlayerInput?.value, lbPublishStatus, lbPublishBtn, true);
+  }
 });
 
 document.getElementById('levelsBtn').addEventListener('click', openLevelsModal);

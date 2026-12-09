@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="stylesheet" href="style.css?v=46" />
 </head>
 
 <body>
@@ -38,6 +38,7 @@
 
       <div class="header-actions">
         <button class="icon-btn" id="soundBtn" title="Son" aria-label="Son">🔊</button>
+        <button class="icon-btn gold-icon-btn" id="leaderboardBtn" title="Top 10" aria-label="Top 10">🏆</button>
         <button class="icon-btn" id="levelsBtn" title="Niveaux" aria-label="Niveaux">🗺️</button>
         <button class="icon-btn help-icon-btn" id="helpBtn" title="Règles du jeu" aria-label="Règles du jeu">?</button>
       </div>
@@ -100,7 +101,8 @@
               <span>7+ → 🌈</span>
             </div>
             <button class="primary-btn" id="playBtn">JOUER ▶</button>
-            <div class="intro-actions">
+            <div class="intro-actions three">
+              <button class="secondary-btn" id="introLeaderboardBtn">🏆 Top 10</button>
               <button class="secondary-btn" id="introLevelsBtn">🗺️ Niveaux</button>
               <button class="secondary-btn" id="introHelpBtn">📖 Règles</button>
             </div>
@@ -135,6 +137,14 @@
               </div>
             </div>
             <div class="total-banner">🏆 Score total : <strong id="winTotalScore">0</strong> pts</div>
+            <div class="publish-box" id="winPublishBox">
+              <div class="publish-row">
+                <input type="text" class="name-input" id="winPlayerInput" maxlength="18"
+                  placeholder="Ton prénom pour le Top 10" autocomplete="nickname" />
+                <button class="publish-btn" id="winPublishBtn">📤 Publier</button>
+              </div>
+              <span class="publish-status" id="winPublishStatus"></span>
+            </div>
             <div class="next-level-box" id="winNextPreview">
               <strong id="winNextTitle">Prochain : Niveau 2</strong>
               <span id="winNextMeta">Objectif…</span>
@@ -196,6 +206,33 @@
     </div>
   </div>
 
+  <!-- Classement Top 10 Mondial -->
+  <div class="modal-backdrop" id="leaderboardModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3>🏆 Top 10 des Joueurs</h3>
+          <span class="modal-summary" id="lbMySummary">Ton score total : 0 pts</span>
+        </div>
+        <button class="icon-btn" id="closeLeaderboardBtn" aria-label="Fermer">✕</button>
+      </div>
+      <div class="publish-box modal-publish">
+        <div class="publish-row">
+          <input type="text" class="name-input" id="lbPlayerInput" maxlength="18"
+            placeholder="Ton prénom / pseudo (max 18)" autocomplete="nickname" />
+          <button class="publish-btn" id="lbPublishBtn">📤 Publier</button>
+        </div>
+        <span class="publish-status" id="lbPublishStatus"></span>
+      </div>
+      <div class="leaderboard-list" id="leaderboardList">
+        <div class="lb-empty">Chargement du classement…</div>
+      </div>
+      <div class="levels-footer">
+        <button class="secondary-btn" id="refreshLeaderboardBtn">↻ Actualiser le Top 10</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Sélecteur de Niveaux -->
   <div class="modal-backdrop" id="levelsModal">
     <div class="modal-card">
@@ -245,7 +282,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=45"></script>
+  <script type="module" src="js/main.js?v=46"></script>
 </body>
 
 </html>
