@@ -1152,8 +1152,12 @@ function submitValidWord(word, path) {
     renderer.spawnPopup(`⚡ SÉRIE ${state.combo} (+${pctBonus}%)`, midR - 0.85, midC, '#ffea00', 1.12);
   }
   if (forgedCell) {
-    const icon = forgedCell.power === 'supernova' ? '🌈' : forgedCell.power === 'lightning' ? '⚡' : '💣';
-    renderer.spawnPopup(`${icon} BONUS FORGÉ !`, forgedCell.r - 0.6, forgedCell.c, '#00f5ff', 1.1);
+    const forgedLabel = forgedCell.power === 'supernova'
+      ? '🌈 SUPERNOVA FORGÉE !'
+      : forgedCell.power === 'lightning'
+        ? '⚡ ÉCLAIR FORGÉ !'
+        : '💣 BOMBE FORGÉE !';
+    renderer.spawnPopup(forgedLabel, forgedCell.r - 0.6, forgedCell.c, '#00f5ff', 1.1);
   }
 
   state.phase = 'CLEARING';
