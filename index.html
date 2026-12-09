@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=46" />
+  <link rel="stylesheet" href="style.css?v=47" />
 </head>
 
 <body>
@@ -181,12 +181,18 @@
         </div>
       </div>
 
-      <!-- Barre d'outils collée sous la grille -->
-      <section class="tools-bar" id="toolsBar">
-        <button class="tool-btn shuffle-btn" id="shuffleBtn">🔀 Mélanger (2)</button>
-        <button class="tool-btn hint-btn" id="hintBtn">💡 Indice (2)</button>
-        <button class="tool-btn finish-btn" id="finishLevelBtn" style="display:none;">🏁 Valider</button>
-      </section>
+      <!-- Barres d'outils collées sous la grille -->
+      <div class="tools-stack">
+        <section class="tools-bar" id="toolsBar">
+          <button class="tool-btn shuffle-btn" id="shuffleBtn">🔀 Mélanger (2)</button>
+          <button class="tool-btn hint-btn" id="hintBtn">💡 Indice (2)</button>
+          <button class="tool-btn finish-btn" id="finishLevelBtn" style="display:none;">🏁 Valider</button>
+        </section>
+        <section class="tools-bar secondary-tools">
+          <button class="tool-btn undo-btn" id="undoBtn" disabled>↩️ Annuler coup</button>
+          <button class="tool-btn abandon-btn" id="abandonBtn" disabled>🏳️ Abandonner</button>
+        </section>
+      </div>
     </main>
   </div>
 
@@ -282,7 +288,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=46"></script>
+  <script type="module" src="js/main.js?v=47"></script>
 </body>
 
 </html>

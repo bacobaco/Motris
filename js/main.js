@@ -47,6 +47,8 @@ const toolsBar = document.getElementById('toolsBar');
 const shuffleBtn = document.getElementById('shuffleBtn');
 const hintBtn = document.getElementById('hintBtn');
 const finishLevelBtn = document.getElementById('finishLevelBtn');
+const undoBtn = document.getElementById('undoBtn');
+const abandonBtn = document.getElementById('abandonBtn');
 
 const startOverlay = document.getElementById('startOverlay');
 const winOverlay = document.getElementById('winOverlay');
@@ -162,6 +164,7 @@ const state = {
   bestWordPts: 0,
   validatedWords: [],
   scoreGoalAnnounced: false,
+  undoSnapshot: null,
 
   isTracing: false,
   tracePath: [],
@@ -379,6 +382,8 @@ function startLevel(levelNum) {
   state.bestWordPts = 0;
   state.validatedWords = [];
   state.scoreGoalAnnounced = false;
+  state.undoSnapshot = null;
+  disarmAbandonButton();
 
   state.isTracing = false;
   state.tracePath = [];
@@ -512,6 +517,13 @@ function updateHUD() {
     } else {
       finishLevelBtn.style.display = 'none';
     }
+  }
+  if (undoBtn) {
+    undoBtn.disabled = state.phase !== 'PLAYING' || !state.undoSnapshot;
+  }
+  if (abandonBtn) {
+    abandonBtn.disabled = state.phase !== 'PLAYING';
+    if (state.phase !== 'PLAYING') disarmAbandonButton();
   }
 }
 
@@ -786,9 +798,81 @@ function handleTraceRelease() {
 window.addEventListener('pointerup', handleTraceRelease);
 window.addEventListener('pointercancel', handleTraceRelease);
 
+// --- Annulation dernier coup & Abandon ---
+let abandonArmTimer = null;
+
+function disarmAbandonButton() {
+  clearTimeout(abandonArmTimer);
+  abandonArmTimer = null;
+  if (abandonBtn) {
+    abandonBtn.classList.remove('armed');
+    abandonBtn.textContent = '🏳️ Abandonner';
+  }
+}
+
+function createUndoSnapshot() {
+  return {
+    grid: state.grid.map((row, r) => row.map(cell => (cell ? { ...cell, y: r, vy: 0, scale: 1 } : null))),
+    score: state.score,
+    movesLeft: state.movesLeft,
+    combo: state.combo,
+    fever: state.fever,
+    feverMovesLeft: state.feverMovesLeft,
+    feverActive: state.feverActive,
+    long4Count: state.long4Count,
+    long5Count: state.long5Count,
+    iceTotal: state.iceTotal,
+    iceBroken: state.iceBroken,
+    bestWord: state.bestWord,
+    bestWordPts: state.bestWordPts,
+    validatedWords: state.validatedWords.map(w => ({ ...w })),
+    scoreGoalAnnounced: state.scoreGoalAnnounced
+  };
+}
+
+function restoreUndoSnapshot() {
+  const snap = state.undoSnapshot;
+  if (!snap || state.phase !== 'PLAYING') return;
+
+  clearHint();
+  disarmAbandonButton();
+  state.grid = snap.grid.map((row, r) => row.map(cell => (cell ? { ...cell, y: r, vy: 0, scale: 0.88 } : null)));
+  state.score = snap.score;
+  state.movesLeft = snap.movesLeft;
+  state.combo = snap.combo;
+  state.fever = snap.fever;
+  state.feverMovesLeft = snap.feverMovesLeft;
+  state.feverActive = snap.feverActive;
+  state.long4Count = snap.long4Count;
+  state.long5Count = snap.long5Count;
+  state.iceTotal = snap.iceTotal;
+  state.iceBroken = snap.iceBroken;
+  state.bestWord = snap.bestWord;
+  state.bestWordPts = snap.bestWordPts;
+  state.validatedWords = snap.validatedWords;
+  state.scoreGoalAnnounced = snap.scoreGoalAnnounced;
+
+  state.undoSnapshot = null;
+  state.isTracing = false;
+  state.tracePath = [];
+  state.traceValid = false;
+  state.clearingSet = null;
+  state.forgedCell = null;
+
+  boardFrame.classList.toggle('fever-active', state.feverActive);
+  renderWordsBar();
+  updateLivePill();
+  updateHUD();
+  sound.backtrack();
+  renderer.spawnPopup('↩️ COUP ANNULÉ', 2.4, 2.5, '#e2e8f0', 1.05);
+  markDirty();
+}
+
 // --- Validation d'un mot, explosions & forge de bonus ---
 function submitValidWord(word, path) {
   clearHint();
+  disarmAbandonButton();
+  state.undoSnapshot = createUndoSnapshot();
   state.tracePath = [];
   state.traceValid = false;
   state.movesLeft = Math.max(0, state.movesLeft - 1);
@@ -1098,6 +1182,8 @@ function finishClearing() {
 
 function triggerLevelWin() {
   state.phase = 'WIN';
+  state.undoSnapshot = null;
+  disarmAbandonButton();
   sound.levelWin();
 
   const cfg = state.levelCfg;
@@ -1139,6 +1225,8 @@ function triggerLevelWin() {
 
 function triggerLevelFail() {
   state.phase = 'FAIL';
+  state.undoSnapshot = null;
+  disarmAbandonButton();
   sound.gameOver();
 
   const cfg = state.levelCfg;
@@ -1165,7 +1253,9 @@ function triggerLevelFail() {
 shuffleBtn.addEventListener('click', () => {
   if (state.phase !== 'PLAYING' || state.shufflesLeft <= 0) return;
   state.shufflesLeft--;
+  state.undoSnapshot = null;
   clearHint();
+  disarmAbandonButton();
   shuffleGridLetters(false);
   ensurePlayableGrid(true);
   updateHUD();
@@ -1488,6 +1578,43 @@ levelsModal.addEventListener('click', (e) => {
 
 // --- Boutons Overlays, Son & Aide ---
 document.getElementById('playBtn').addEventListener('click', () => startLevel(state.levelNum));
+undoBtn?.addEventListener('click', restoreUndoSnapshot);
+abandonBtn?.addEventListener('click', () => {
+  if (state.phase !== 'PLAYING') return;
+  if (!abandonBtn.classList.contains('armed')) {
+    abandonBtn.classList.add('armed');
+    abandonBtn.textContent = '⚠️ Confirmer abandon ?';
+    sound.warn();
+    abandonArmTimer = setTimeout(disarmAbandonButton, 3500);
+    return;
+  }
+
+  disarmAbandonButton();
+  clearHint();
+  state.phase = 'MENU';
+  state.undoSnapshot = null;
+  state.score = 0;
+  state.movesLeft = state.levelCfg.moves;
+  state.combo = 0;
+  state.fever = 0;
+  state.feverMovesLeft = 0;
+  state.feverActive = false;
+  state.validatedWords = [];
+  state.isTracing = false;
+  state.tracePath = [];
+  state.clearingSet = null;
+  state.forgedCell = null;
+  state.grid = buildLevelGrid(state.levelCfg);
+  boardFrame.classList.remove('fever-active');
+  hideAllOverlays();
+  renderWordsBar();
+  updateLivePill();
+  updateIntroOverlay();
+  updateHUD();
+  startOverlay.classList.add('active');
+  sound.shuffle();
+  markDirty();
+});
 finishLevelBtn?.addEventListener('click', () => {
   if (state.phase === 'PLAYING' && state.levelCfg.goalType === 'score' && state.score >= state.levelCfg.targetScore) {
     triggerLevelWin();
