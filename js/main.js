@@ -910,6 +910,12 @@ function handleTraceRelease() {
     if (state.tracePath.length >= 2) {
       sound.invalid();
       updateLivePill(true);
+      if (state.tracePath.length >= minLen && state.combo > 1) {
+        const [lr, lc] = state.tracePath[state.tracePath.length - 1];
+        state.combo = 1;
+        renderer.spawnPopup('💔 SÉRIE PERDUE !', lr, lc, '#ff2a55', 1.08);
+        saveActiveSession();
+      }
     } else {
       updateLivePill();
     }
@@ -1142,7 +1148,8 @@ function submitValidWord(word, path) {
     word.length >= 5 ? 1.2 : 1.05
   );
   if (state.combo > 1) {
-    renderer.spawnPopup(`⚡ COMBO ×${state.combo}`, midR - 0.85, midC, '#ffea00', 1.15);
+    const pctBonus = (state.combo - 1) * 25;
+    renderer.spawnPopup(`⚡ SÉRIE ${state.combo} (+${pctBonus}%)`, midR - 0.85, midC, '#ffea00', 1.12);
   }
   if (forgedCell) {
     const icon = forgedCell.power === 'supernova' ? '🌈' : forgedCell.power === 'lightning' ? '⚡' : '💣';
@@ -1268,6 +1275,7 @@ function finishClearing() {
   if (explodedTimers.length > 0) {
     sound.bomb();
     renderer.triggerShake(13);
+    if (state.combo > 1) state.combo = 1;
     for (const [tr, tc] of explodedTimers) {
       state.movesLeft = Math.max(0, state.movesLeft - 2);
       renderer.spawnShockwave(tr, tc, '#ff2a55');
