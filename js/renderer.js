@@ -168,12 +168,12 @@ export class Renderer {
 
   spawnPopup(text, gridR, gridC, color = '#ffea00', scale = 1) {
     const x = (gridC + 0.5) * this.cellSize;
-    const y = Math.max((gridR + 0.35) * this.cellSize, 36);
+    const y = Math.max((gridR + 0.35) * this.cellSize, 42);
     this.popups.push({
       text,
       x,
       y,
-      vy: -0.42,
+      vy: -0.22,
       alpha: 1,
       color,
       scale,
@@ -255,8 +255,8 @@ export class Renderer {
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.y += pop.vy * dtScale;
-      pop.life -= 0.007 * dtScale;
-      pop.alpha = Math.min(1, pop.life * 2.4);
+      pop.life -= 0.0042 * dtScale;
+      pop.alpha = Math.min(1, pop.life * 2.8);
       if (pop.life <= 0) this.popups.splice(i, 1);
     }
   }
@@ -661,9 +661,9 @@ export class Renderer {
     const len = path.length;
     const elapsed = Math.max(0, now - (state.hintStart || now));
 
-    // Animation lente guidée case par case (700 ms/lettre) + pause (1800 ms)
-    const stepMs = 700;
-    const holdMs = 1800;
+    // Animation très lente guidée case par case (950 ms/lettre) + pause (2400 ms)
+    const stepMs = 950;
+    const holdMs = 2400;
     const cycleMs = Math.max(1, (len - 1) * stepMs) + holdMs;
     const tCycle = elapsed % cycleMs;
     const prog = Math.min(len - 1, tCycle / stepMs);
@@ -742,27 +742,27 @@ export class Renderer {
       const avgRow = path.reduce((acc, [r]) => acc + r, 0) / len;
       const bannerY = avgRow >= 2.5 ? cs * 0.58 : this.height - cs * 0.58;
 
-      const fadeIn = Math.min(1, elapsed / 250);
-      const remaining = (state.hintDurationMs || 10000) - elapsed;
-      const fadeOut = remaining < 700 ? Math.max(0, remaining / 700) : 1;
+      const fadeIn = Math.min(1, elapsed / 300);
+      const remaining = (state.hintDurationMs || 13000) - elapsed;
+      const fadeOut = remaining < 900 ? Math.max(0, remaining / 900) : 1;
       const alpha = Math.min(fadeIn, fadeOut);
 
       if (alpha > 0.02) {
         const icon = state.hintIcon || (state.hintHitsIce ? '💡❄️' : '💡');
         const label = `${icon} ${state.hintWord}`;
-        let fontSize = Math.max(28, Math.floor(cs * 0.52));
-        const maxPillW = this.width - 14;
+        let fontSize = Math.max(32, Math.floor(cs * 0.6));
+        const maxPillW = this.width - 12;
 
         ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
         let textW = ctx.measureText(label).width;
-        while (textW + 38 > maxPillW && fontSize > 18) {
+        while (textW + 42 > maxPillW && fontSize > 20) {
           fontSize -= 2;
           ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
           textW = ctx.measureText(label).width;
         }
 
-        const pillW = Math.min(maxPillW, textW + 38);
-        const pillH = Math.max(44, fontSize * 1.52);
+        const pillW = Math.min(maxPillW, textW + 42);
+        const pillH = Math.max(50, fontSize * 1.54);
         const px = (this.width - pillW) / 2;
         const py = bannerY - pillH / 2;
 
@@ -770,7 +770,7 @@ export class Renderer {
         this.drawRoundedRect(ctx, px, py, pillW, pillH, pillH / 2);
         ctx.fillStyle = 'rgba(7, 11, 24, 0.94)';
         ctx.fill();
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = 4;
         ctx.strokeStyle = '#ffea00';
         ctx.stroke();
 
@@ -875,22 +875,22 @@ export class Renderer {
     for (const pop of this.popups) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pop.alpha);
-      const basePx = Math.max(22, Math.floor(cs * 0.34));
+      const basePx = Math.max(28, Math.floor(cs * 0.44));
       let fontSize = Math.floor(basePx * pop.scale);
-      const maxW = this.width - 20;
+      const maxW = this.width - 16;
       ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
       let tw = ctx.measureText(pop.text).width;
-      while (tw > maxW && fontSize > 15) {
+      while (tw > maxW && fontSize > 18) {
         fontSize -= 2;
         ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
         tw = ctx.measureText(pop.text).width;
       }
-      const drawX = Math.min(Math.max(pop.x, tw / 2 + 10), this.width - tw / 2 - 10);
-      const drawY = Math.max(fontSize * 0.7, pop.y);
+      const drawX = Math.min(Math.max(pop.x, tw / 2 + 8), this.width - tw / 2 - 8);
+      const drawY = Math.max(fontSize * 0.72, pop.y);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(7, 11, 24, 0.94)';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(7, 11, 24, 0.95)';
       ctx.strokeText(pop.text, drawX, drawY);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, drawX, drawY);

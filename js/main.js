@@ -6,7 +6,7 @@ import {
   findHintWord,
   RARE_LETTERS
 } from './words.js?v=43';
-import { Renderer } from './renderer.js?v=49';
+import { Renderer } from './renderer.js?v=50';
 import { sound } from './audio.js?v=36';
 import { fetchDefinition } from './definitions.js?v=42';
 import {
@@ -17,7 +17,7 @@ import {
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 420;
-const HINT_DURATION_MS = 10000;
+const HINT_DURATION_MS = 13000;
 const STORAGE_KEY = 'motris3_progress';
 const SESSION_STORAGE_KEY = 'motris3_session';
 
