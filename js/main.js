@@ -19,6 +19,7 @@ const GRID_SIZE = 6;
 const CLEAR_DURATION = 260;
 const HINT_DURATION_MS = 6500;
 const STORAGE_KEY = 'motris3_progress';
+const SESSION_STORAGE_KEY = 'motris3_session';
 
 // Éléments DOM
 const gameCanvas = document.getElementById('gameCanvas');
@@ -138,6 +139,131 @@ function computeLevelStars(score, movesLeft, cfg) {
   const byScore = score >= cfg.star3 ? 3 : score >= cfg.star2 ? 2 : 1;
   const byMoves = movesLeft >= 5 ? 3 : movesLeft >= 3 ? 2 : 1;
   return Math.max(byScore, byMoves);
+}
+
+function serializeGrid(grid) {
+  return grid.map(row => row.map(cell => (cell ? {
+    letter: cell.letter || '',
+    mult: cell.mult || 1,
+    power: cell.power || null,
+    ice: cell.ice || 0,
+    stone: Boolean(cell.stone),
+    timer: cell.timer || 0
+  } : null)));
+}
+
+function hydrateGrid(savedGrid, scale = 1) {
+  return savedGrid.map((row, r) => row.map(cell => (cell ? createCell(r, cell.letter || '', {
+    mult: cell.mult || 1,
+    power: cell.power || null,
+    ice: cell.ice || 0,
+    stone: Boolean(cell.stone),
+    timer: cell.timer || 0,
+    startY: r,
+    scale
+  }) : null)));
+}
+
+function isValidSavedGrid(grid) {
+  return Array.isArray(grid)
+    && grid.length === GRID_SIZE
+    && grid.every(row => Array.isArray(row) && row.length === GRID_SIZE && row.every(c => c && (c.stone || typeof c.letter === 'string')));
+}
+
+function saveActiveSession() {
+  if (state.phase !== 'PLAYING' || state.movesLeft <= 0 || !isValidSavedGrid(state.grid)) return;
+  try {
+    const payload = {
+      v: 1,
+      levelNum: state.levelNum,
+      grid: serializeGrid(state.grid),
+      score: state.score,
+      movesLeft: state.movesLeft,
+      combo: state.combo,
+      fever: state.fever,
+      feverMovesLeft: state.feverMovesLeft,
+      feverActive: state.feverActive,
+      long4Count: state.long4Count,
+      long5Count: state.long5Count,
+      iceTotal: state.iceTotal,
+      iceBroken: state.iceBroken,
+      shufflesLeft: state.shufflesLeft,
+      hintsLeft: state.hintsLeft,
+      bestWord: state.bestWord,
+      bestWordPts: state.bestWordPts,
+      validatedWords: state.validatedWords,
+      scoreGoalAnnounced: state.scoreGoalAnnounced,
+      undoSnapshot: state.undoSnapshot || null
+    };
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
+  } catch { }
+}
+
+function clearActiveSession() {
+  try {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch { }
+}
+
+function restoreActiveSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    if (!saved || !Number.isInteger(saved.levelNum) || saved.levelNum < 1) return false;
+    if (!Number.isFinite(saved.movesLeft) || saved.movesLeft <= 0) {
+      clearActiveSession();
+      return false;
+    }
+    if (!isValidSavedGrid(saved.grid)) {
+      clearActiveSession();
+      return false;
+    }
+
+    const cfg = getLevelConfig(saved.levelNum);
+    state.levelNum = cfg.level;
+    state.levelCfg = cfg;
+    state.phase = 'PLAYING';
+
+    state.grid = hydrateGrid(saved.grid, 1);
+    state.score = Math.max(0, Number(saved.score) || 0);
+    state.movesLeft = Math.max(1, Math.floor(saved.movesLeft));
+    state.combo = Math.max(0, Number(saved.combo) || 0);
+    state.fever = Math.max(0, Number(saved.fever) || 0);
+    state.feverMovesLeft = Math.max(0, Number(saved.feverMovesLeft) || 0);
+    state.feverActive = Boolean(saved.feverActive);
+
+    state.long4Count = Math.max(0, Number(saved.long4Count) || 0);
+    state.long5Count = Math.max(0, Number(saved.long5Count) || 0);
+    state.iceTotal = Number.isFinite(saved.iceTotal) ? saved.iceTotal : (cfg.iceCount || 0);
+    state.iceBroken = Math.max(0, Number(saved.iceBroken) || 0);
+
+    state.shufflesLeft = Number.isFinite(saved.shufflesLeft) ? saved.shufflesLeft : 2;
+    state.hintsLeft = Number.isFinite(saved.hintsLeft) ? saved.hintsLeft : 2;
+    state.bestWord = typeof saved.bestWord === 'string' ? saved.bestWord : '';
+    state.bestWordPts = Math.max(0, Number(saved.bestWordPts) || 0);
+    state.validatedWords = Array.isArray(saved.validatedWords) ? saved.validatedWords.slice(0, 10) : [];
+    state.scoreGoalAnnounced = Boolean(saved.scoreGoalAnnounced);
+    state.undoSnapshot = (saved.undoSnapshot && isValidSavedGrid(saved.undoSnapshot.grid)) ? saved.undoSnapshot : null;
+
+    state.isTracing = false;
+    state.tracePath = [];
+    state.traceValid = false;
+    state.clearingSet = null;
+    state.forgedCell = null;
+
+    boardFrame.classList.toggle('fever-active', state.feverActive);
+    hideAllOverlays();
+    renderWordsBar();
+    updateLivePill();
+    updateHUD();
+    renderer.resize();
+    markDirty();
+    renderer.spawnPopup('🔄 PARTIE REPRISE', 2.2, 2.5, '#00f5ff', 1.1);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const state = {
@@ -402,6 +528,7 @@ function startLevel(levelNum) {
   updateHUD();
   renderer.resize();
   markDirty();
+  saveActiveSession();
 }
 
 function hideAllOverlays() {
@@ -812,7 +939,7 @@ function disarmAbandonButton() {
 
 function createUndoSnapshot() {
   return {
-    grid: state.grid.map((row, r) => row.map(cell => (cell ? { ...cell, y: r, vy: 0, scale: 1 } : null))),
+    grid: serializeGrid(state.grid),
     score: state.score,
     movesLeft: state.movesLeft,
     combo: state.combo,
@@ -836,7 +963,7 @@ function restoreUndoSnapshot() {
 
   clearHint();
   disarmAbandonButton();
-  state.grid = snap.grid.map((row, r) => row.map(cell => (cell ? { ...cell, y: r, vy: 0, scale: 0.88 } : null)));
+  state.grid = hydrateGrid(snap.grid, 0.88);
   state.score = snap.score;
   state.movesLeft = snap.movesLeft;
   state.combo = snap.combo;
@@ -866,6 +993,7 @@ function restoreUndoSnapshot() {
   sound.backtrack();
   renderer.spawnPopup('↩️ COUP ANNULÉ', 2.4, 2.5, '#e2e8f0', 1.05);
   markDirty();
+  saveActiveSession();
 }
 
 // --- Validation d'un mot, explosions & forge de bonus ---
@@ -1172,17 +1300,23 @@ function finishClearing() {
   // Vérification victoire / objectif 1★ atteint / défaite
   if (isLevelWon()) {
     triggerLevelWin();
-  } else if (state.levelCfg.goalType === 'score' && state.score >= state.levelCfg.targetScore && !state.scoreGoalAnnounced) {
-    state.scoreGoalAnnounced = true;
-    renderer.spawnPopup('★ 1★ ATTEINT ! CONTINUE POUR ★★/★★★', 2.0, 2.5, '#00ff88', 1.12);
-  } else if (state.movesLeft <= 0) {
-    triggerLevelFail();
+  } else {
+    if (state.levelCfg.goalType === 'score' && state.score >= state.levelCfg.targetScore && !state.scoreGoalAnnounced) {
+      state.scoreGoalAnnounced = true;
+      renderer.spawnPopup('★ 1★ ATTEINT ! CONTINUE POUR ★★/★★★', 2.0, 2.5, '#00ff88', 1.12);
+    }
+    if (state.movesLeft <= 0) {
+      triggerLevelFail();
+    } else {
+      saveActiveSession();
+    }
   }
 }
 
 function triggerLevelWin() {
   state.phase = 'WIN';
   state.undoSnapshot = null;
+  clearActiveSession();
   disarmAbandonButton();
   sound.levelWin();
 
@@ -1226,6 +1360,7 @@ function triggerLevelWin() {
 function triggerLevelFail() {
   state.phase = 'FAIL';
   state.undoSnapshot = null;
+  clearActiveSession();
   disarmAbandonButton();
   sound.gameOver();
 
@@ -1260,6 +1395,7 @@ shuffleBtn.addEventListener('click', () => {
   ensurePlayableGrid(true);
   updateHUD();
   markDirty();
+  saveActiveSession();
 });
 
 hintBtn.addEventListener('click', () => {
@@ -1286,6 +1422,7 @@ hintBtn.addEventListener('click', () => {
     shuffleGridLetters(false);
     ensurePlayableGrid(true);
     renderer.spawnPopup('🔀 PLATEAU BLOQUÉ', 2.0, 2.5, '#00f5ff', 1.1);
+    saveActiveSession();
     return;
   }
 
@@ -1317,6 +1454,7 @@ hintBtn.addEventListener('click', () => {
     }, HINT_DURATION_MS);
     updateHUD();
     markDirty();
+    saveActiveSession();
     return;
   }
 
@@ -1533,6 +1671,7 @@ resetLevelsBtn?.addEventListener('click', () => {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch { }
+  clearActiveSession();
   saveProgress();
 
   closeLevelsModal();
@@ -1591,6 +1730,7 @@ abandonBtn?.addEventListener('click', () => {
 
   disarmAbandonButton();
   clearHint();
+  clearActiveSession();
   state.phase = 'MENU';
   state.undoSnapshot = null;
   state.score = 0;
@@ -1692,9 +1832,12 @@ if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(handleResize).observe(boardFrame);
 }
 window.addEventListener('resize', handleResize);
+window.addEventListener('pagehide', saveActiveSession);
 
-// Préparation écran d'accueil
-state.grid = buildLevelGrid(state.levelCfg);
-updateIntroOverlay();
-updateHUD();
+// Reprise de la partie en cours si existante, sinon écran d'accueil
+if (!restoreActiveSession()) {
+  state.grid = buildLevelGrid(state.levelCfg);
+  updateIntroOverlay();
+  updateHUD();
+}
 requestAnimationFrame(loop);
