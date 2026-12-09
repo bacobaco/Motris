@@ -88,14 +88,14 @@ export class Renderer {
       this.pushParticle({
         x: cx,
         y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.3,
-        size: 3.5 + Math.random() * 5.0,
+        vx: Math.cos(angle) * speed * 0.88,
+        vy: Math.sin(angle) * speed * 0.88 - 1.0,
+        size: 4.5 + Math.random() * 6.0,
         color: i % 2 === 0 ? pal.top : pal.border,
         alpha: 1,
-        decay: 0.026 + Math.random() * 0.024,
+        decay: 0.015 + Math.random() * 0.014,
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 0.28
+        vrot: (Math.random() - 0.5) * 0.18
       });
     }
   }
@@ -110,14 +110,14 @@ export class Renderer {
       this.pushParticle({
         x: cx,
         y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.4,
-        size: 4 + Math.random() * 5.0,
+        vx: Math.cos(angle) * speed * 0.88,
+        vy: Math.sin(angle) * speed * 0.88 - 1.1,
+        size: 5 + Math.random() * 6.0,
         color: i % 2 === 0 ? '#a5f3fc' : '#ffffff',
         alpha: 1,
-        decay: 0.026 + Math.random() * 0.02,
+        decay: 0.015 + Math.random() * 0.014,
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 0.35
+        vrot: (Math.random() - 0.5) * 0.22
       });
     }
   }
@@ -132,14 +132,14 @@ export class Renderer {
       this.pushParticle({
         x: cx,
         y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.2,
-        size: 4.5 + Math.random() * 5.0,
+        vx: Math.cos(angle) * speed * 0.88,
+        vy: Math.sin(angle) * speed * 0.88 - 1.0,
+        size: 5.5 + Math.random() * 6.0,
         color: i % 2 === 0 ? '#94a3b8' : '#475569',
         alpha: 1,
-        decay: 0.028 + Math.random() * 0.02,
+        decay: 0.016 + Math.random() * 0.014,
         rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 0.3
+        vrot: (Math.random() - 0.5) * 0.2
       });
     }
   }
@@ -148,8 +148,8 @@ export class Renderer {
     this.shockwaves.push({
       x: (gridC + 0.5) * this.cellSize,
       y: (gridR + 0.5) * this.cellSize,
-      radius: this.cellSize * 0.28,
-      maxRadius: this.cellSize * 2.4,
+      radius: this.cellSize * 0.3,
+      maxRadius: this.cellSize * 2.9,
       color,
       alpha: 1
     });
@@ -167,13 +167,13 @@ export class Renderer {
   }
 
   spawnPopup(text, gridR, gridC, color = '#ffea00', scale = 1) {
-    const x = Math.min(Math.max((gridC + 0.5) * this.cellSize, 76), this.width - 76);
-    const y = Math.max((gridR + 0.3) * this.cellSize, 28);
+    const x = (gridC + 0.5) * this.cellSize;
+    const y = Math.max((gridR + 0.35) * this.cellSize, 36);
     this.popups.push({
       text,
       x,
       y,
-      vy: -1.15,
+      vy: -0.42,
       alpha: 1,
       color,
       scale,
@@ -234,7 +234,7 @@ export class Renderer {
       const p = this.particles[i];
       p.x += p.vx * dtScale;
       p.y += p.vy * dtScale;
-      p.vy += 0.16 * dtScale;
+      p.vy += 0.11 * dtScale;
       p.rot += p.vrot * dtScale;
       p.alpha -= p.decay * dtScale;
       if (p.alpha <= 0) this.particles.splice(i, 1);
@@ -242,21 +242,21 @@ export class Renderer {
 
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
-      s.radius += (s.maxRadius - s.radius) * Math.min(0.6, 0.18 * dtScale);
-      s.alpha -= 0.045 * dtScale;
+      s.radius += (s.maxRadius - s.radius) * Math.min(0.45, 0.11 * dtScale);
+      s.alpha -= 0.024 * dtScale;
       if (s.alpha <= 0) this.shockwaves.splice(i, 1);
     }
 
     for (let i = this.lasers.length - 1; i >= 0; i--) {
-      this.lasers[i].alpha -= 0.055 * dtScale;
+      this.lasers[i].alpha -= 0.028 * dtScale;
       if (this.lasers[i].alpha <= 0) this.lasers.splice(i, 1);
     }
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.y += pop.vy * dtScale;
-      pop.life -= 0.017 * dtScale;
-      pop.alpha = Math.min(1, pop.life * 1.6);
+      pop.life -= 0.007 * dtScale;
+      pop.alpha = Math.min(1, pop.life * 2.4);
       if (pop.life <= 0) this.popups.splice(i, 1);
     }
   }
@@ -273,12 +273,12 @@ export class Renderer {
         if (cell.scale === undefined) cell.scale = 1;
 
         if (cell.y < r || cell.vy !== 0) {
-          cell.vy += 0.05 * dtScale;
+          cell.vy += 0.032 * dtScale;
           cell.y += cell.vy * dtScale;
           if (cell.y >= r) {
-            if (Math.abs(cell.vy) > 0.14) {
+            if (Math.abs(cell.vy) > 0.12) {
               cell.y = r;
-              cell.vy = -cell.vy * 0.26;
+              cell.vy = -cell.vy * 0.3;
             } else {
               cell.y = r;
               cell.vy = 0;
@@ -287,7 +287,7 @@ export class Renderer {
         }
 
         if (cell.scale < 1) {
-          cell.scale = Math.min(1, cell.scale + 0.1 * dtScale);
+          cell.scale = Math.min(1, cell.scale + 0.065 * dtScale);
         }
       }
     }
@@ -661,9 +661,9 @@ export class Renderer {
     const len = path.length;
     const elapsed = Math.max(0, now - (state.hintStart || now));
 
-    // Animation lente guidée case par case (480 ms/lettre) + pause (1200 ms)
-    const stepMs = 480;
-    const holdMs = 1200;
+    // Animation lente guidée case par case (700 ms/lettre) + pause (1800 ms)
+    const stepMs = 700;
+    const holdMs = 1800;
     const cycleMs = Math.max(1, (len - 1) * stepMs) + holdMs;
     const tCycle = elapsed % cycleMs;
     const prog = Math.min(len - 1, tCycle / stepMs);
@@ -687,41 +687,41 @@ export class Renderer {
     }
     ctx.lineTo(tipX, tipY);
 
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.6;
     ctx.strokeStyle = '#ffea00';
-    ctx.lineWidth = Math.max(6, cs * 0.13);
+    ctx.lineWidth = Math.max(8, cs * 0.17);
     ctx.stroke();
 
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 0.92;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.stroke();
 
     // Point lumineux qui parcourt le tracé
     ctx.globalAlpha = 1;
     ctx.beginPath();
-    ctx.arc(tipX, tipY, Math.max(6, cs * 0.14), 0, Math.PI * 2);
+    ctx.arc(tipX, tipY, Math.max(8, cs * 0.17), 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.strokeStyle = '#ffea00';
     ctx.stroke();
 
     // Pastille "1" + anneau pulsant doux sur la lettre de départ
     const sx = (path[0][1] + 0.5) * cs;
     const sy = (path[0][0] + 0.5) * cs;
-    const startPulse = 0.5 + 0.5 * Math.sin(elapsed * 0.005);
+    const startPulse = 0.5 + 0.5 * Math.sin(elapsed * 0.004);
     ctx.save();
-    ctx.globalAlpha = 0.45 + startPulse * 0.4;
+    ctx.globalAlpha = 0.5 + startPulse * 0.4;
     ctx.beginPath();
-    ctx.arc(sx, sy, cs * (0.4 + startPulse * 0.06), 0, Math.PI * 2);
-    ctx.lineWidth = 3;
+    ctx.arc(sx, sy, cs * (0.42 + startPulse * 0.07), 0, Math.PI * 2);
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = '#ffea00';
     ctx.stroke();
     ctx.restore();
 
     const pad = Math.max(2.5, cs * 0.075);
-    const badgeR = Math.max(8, cs * 0.135);
+    const badgeR = Math.max(10, cs * 0.16);
     const bx = path[0][1] * cs + pad + badgeR * 0.7;
     const by = path[0][0] * cs + pad + badgeR * 0.7;
     ctx.beginPath();
@@ -743,26 +743,26 @@ export class Renderer {
       const bannerY = avgRow >= 2.5 ? cs * 0.58 : this.height - cs * 0.58;
 
       const fadeIn = Math.min(1, elapsed / 250);
-      const remaining = (state.hintDurationMs || 6500) - elapsed;
-      const fadeOut = remaining < 550 ? Math.max(0, remaining / 550) : 1;
+      const remaining = (state.hintDurationMs || 10000) - elapsed;
+      const fadeOut = remaining < 700 ? Math.max(0, remaining / 700) : 1;
       const alpha = Math.min(fadeIn, fadeOut);
 
       if (alpha > 0.02) {
         const icon = state.hintIcon || (state.hintHitsIce ? '💡❄️' : '💡');
         const label = `${icon} ${state.hintWord}`;
-        let fontSize = Math.max(24, Math.floor(cs * 0.44));
-        const maxPillW = this.width - 16;
+        let fontSize = Math.max(28, Math.floor(cs * 0.52));
+        const maxPillW = this.width - 14;
 
         ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
         let textW = ctx.measureText(label).width;
-        while (textW + 34 > maxPillW && fontSize > 16) {
+        while (textW + 38 > maxPillW && fontSize > 18) {
           fontSize -= 2;
           ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
           textW = ctx.measureText(label).width;
         }
 
-        const pillW = Math.min(maxPillW, textW + 34);
-        const pillH = Math.max(38, fontSize * 1.48);
+        const pillW = Math.min(maxPillW, textW + 38);
+        const pillH = Math.max(44, fontSize * 1.52);
         const px = (this.width - pillW) / 2;
         const py = bannerY - pillH / 2;
 
@@ -770,7 +770,7 @@ export class Renderer {
         this.drawRoundedRect(ctx, px, py, pillW, pillH, pillH / 2);
         ctx.fillStyle = 'rgba(7, 11, 24, 0.94)';
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.5;
         ctx.strokeStyle = '#ffea00';
         ctx.stroke();
 
@@ -841,7 +841,7 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = Math.max(0, l.alpha);
       ctx.fillStyle = l.color;
-      const thickness = cs * 0.45 * l.alpha;
+      const thickness = cs * 0.55 * l.alpha;
       if (l.horizontal) {
         ctx.fillRect(0, (l.r + 0.5) * cs - thickness / 2, this.width, thickness);
       }
@@ -856,7 +856,7 @@ export class Renderer {
       ctx.globalAlpha = Math.max(0, s.alpha);
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-      ctx.lineWidth = 6 * s.alpha;
+      ctx.lineWidth = 7.5 * s.alpha;
       ctx.strokeStyle = s.color;
       ctx.stroke();
       ctx.restore();
@@ -875,14 +875,25 @@ export class Renderer {
     for (const pop of this.popups) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pop.alpha);
-      ctx.font = `900 ${Math.floor(20 * pop.scale)}px Outfit, sans-serif`;
+      const basePx = Math.max(22, Math.floor(cs * 0.34));
+      let fontSize = Math.floor(basePx * pop.scale);
+      const maxW = this.width - 20;
+      ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
+      let tw = ctx.measureText(pop.text).width;
+      while (tw > maxW && fontSize > 15) {
+        fontSize -= 2;
+        ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
+        tw = ctx.measureText(pop.text).width;
+      }
+      const drawX = Math.min(Math.max(pop.x, tw / 2 + 10), this.width - tw / 2 - 10);
+      const drawY = Math.max(fontSize * 0.7, pop.y);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = 'rgba(8, 12, 26, 0.92)';
-      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(7, 11, 24, 0.94)';
+      ctx.strokeText(pop.text, drawX, drawY);
       ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.fillText(pop.text, drawX, drawY);
       ctx.restore();
     }
 
