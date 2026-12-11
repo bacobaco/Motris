@@ -25,8 +25,8 @@ function ensurePrefixSet() {
   if (PREFIX_SET) return PREFIX_SET;
   PREFIX_SET = new Set();
   for (const w of WORD_SET) {
-    if (w.length < 3 || w.length > 7) continue;
-    const maxP = Math.min(w.length, 6);
+    if (w.length < 3 || w.length > 8) continue;
+    const maxP = Math.min(w.length, 7);
     for (let len = 2; len <= maxP; len++) {
       PREFIX_SET.add(w.slice(0, len));
     }
@@ -79,7 +79,7 @@ export function getChainMultiplier(chainStep = 0) {
   return CHAIN_MULTS[idx];
 }
 
-export function scoreTrace(cells, feverActive = false, chainMult = 1) {
+export function scoreTrace(cells, feverActive = false, chainMult = 1, extraMult = 1) {
   const len = cells.length;
   const baseByLen = {
     3: 240,
@@ -106,8 +106,67 @@ export function scoreTrace(cells, feverActive = false, chainMult = 1) {
   if (feverActive) total *= 2;
   const effectiveChain = Math.max(1, Math.min(3, Number(chainMult) || 1));
   if (effectiveChain > 1) total = Math.round(total * effectiveChain);
+  const bonusMult = Math.max(1, Number(extraMult) || 1);
+  if (bonusMult > 1) total = Math.round(total * bonusMult);
 
-  return { points: total, tileMult, chainMult: effectiveChain };
+  return { points: total, tileMult, chainMult: effectiveChain, extraMult: bonusMult };
+}
+
+// Détecte la longueur maximale d'un mot valide jouable sur la grille 6×6 (< 1 ms en moyenne)
+export function findLongestWordInfo(grid, minLen = 3) {
+  const MAX_DICT_LEN = 8;
+  const prefixes = ensurePrefixSet();
+  const size = grid.length;
+  const visited = Array.from({ length: size }, () => Array(size).fill(false));
+  const dirs = [
+    [-1, -1], [-1, 0], [-1, 1],
+    [0, -1], [0, 1],
+    [1, -1], [1, 0], [1, 1]
+  ];
+
+  let bestWord = '';
+  let nodes = 0;
+  const MAX_NODES = 30000;
+
+  function dfs(r, c, word) {
+    if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) return;
+    nodes++;
+
+    if (word.length >= minLen && word.length > bestWord.length && WORD_SET.has(word)) {
+      bestWord = word;
+    }
+    if (word.length >= MAX_DICT_LEN) return;
+
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      const nextCell = grid[nr][nc];
+      if (visited[nr][nc] || !nextCell || nextCell.stone || !nextCell.letter) continue;
+
+      const nextWord = word + nextCell.letter;
+      if (nextWord.length <= 7 && !prefixes.has(nextWord)) continue;
+
+      visited[nr][nc] = true;
+      dfs(nr, nc, nextWord);
+      visited[nr][nc] = false;
+      if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) return;
+    }
+  }
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const cell = grid[r][c];
+      if (!cell || cell.stone || !cell.letter) continue;
+      visited[r][c] = true;
+      dfs(r, c, cell.letter);
+      visited[r][c] = false;
+      if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) break;
+    }
+    if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) break;
+  }
+
+  return { maxLen: bestWord.length, sampleWord: bestWord };
 }
 
 // DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (cible l'objectif secondaire si précisé)
@@ -311,7 +370,7 @@ export function findHintWord(grid, options = 4) {
       if (visited[nr][nc] || !nextCell || nextCell.stone) continue;
 
       const nextWord = word + nextCell.letter;
-      if (nextWord.length <= 6 && !prefixes.has(nextWord)) continue;
+      if (nextWord.length <= 7 && !prefixes.has(nextWord)) continue;
 
       visited[nr][nc] = true;
       path.push([nr, nc]);

@@ -86,6 +86,12 @@ class SoundEngine {
     });
   }
 
+  recordWord() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+      setTimeout(() => this.playTone(f, 0.24, 'triangle', 0.16), i * 55);
+    });
+  }
+
   bomb() {
     this.playTone(130, 0.32, 'sawtooth', 0.2, 35);
     setTimeout(() => this.playTone(85, 0.28, 'triangle', 0.18, 28), 40);

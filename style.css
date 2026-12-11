@@ -451,6 +451,12 @@ body {
   background: rgba(0, 255, 136, 0.18);
 }
 
+.live-word-pill.valid.record {
+  border-color: var(--neon-gold);
+  background: rgba(255, 234, 0, 0.24);
+  box-shadow: 0 0 12px rgba(255, 234, 0, 0.35);
+}
+
 .live-word-pill.hint-active {
   border-color: var(--neon-gold);
   background: rgba(255, 234, 0, 0.16);

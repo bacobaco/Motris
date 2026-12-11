@@ -1,20 +1,21 @@
-import { getLevelConfig } from './levels.js?v=53';
+import { getLevelConfig } from './levels.js?v=54';
 import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
   findHintWord,
+  findLongestWordInfo,
   getChainMultiplier,
   RARE_LETTERS
-} from './words.js?v=53';
-import { Renderer } from './renderer.js?v=53';
-import { sound } from './audio.js?v=53';
-import { fetchDefinition } from './definitions.js?v=53';
+} from './words.js?v=54';
+import { Renderer } from './renderer.js?v=54';
+import { sound } from './audio.js?v=54';
+import { fetchDefinition } from './definitions.js?v=54';
 import {
   getPlayerProfile,
   fetchTop10,
   submitPlayerScore
-} from './leaderboard.js?v=53';
+} from './leaderboard.js?v=54';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 230;
@@ -267,6 +268,7 @@ function restoreActiveSession() {
 
     boardFrame.classList.toggle('fever-active', state.feverActive);
     hideAllOverlays();
+    updateGridRecord();
     renderWordsBar();
     updateLivePill();
     updateHUD();
@@ -321,6 +323,7 @@ const state = {
 
   clearingSet: null,
   forgedCell: null, // { r, c, power }
+  gridMaxLen: 0,
   clearingStart: 0,
   clearingProgress: 0,
   dirty: true,
@@ -421,9 +424,26 @@ function buildLevelGrid(cfg) {
   return grid;
 }
 
+function updateGridRecord() {
+  if (!state.grid) {
+    state.gridMaxLen = 0;
+    return;
+  }
+  const minLen = state.levelCfg?.minWordLen || 3;
+  const info = findLongestWordInfo(state.grid, minLen);
+  state.gridMaxLen = info.maxLen || 0;
+}
+
+function isRecordWord(word) {
+  const minLen = state.levelCfg?.minWordLen || 3;
+  const minRecLen = Math.max(minLen + 2, 5);
+  return state.gridMaxLen >= minRecLen && word.length >= state.gridMaxLen;
+}
+
 function ensurePlayableGrid(force = false) {
   const minLen = state.levelCfg?.minWordLen || 3;
   if (!force && minLen <= 3 && (state.levelCfg?.stoneCount || 0) === 0) {
+    updateGridRecord();
     return;
   }
   let hint = findHintWord(state.grid, { minLen, preferredMinLen: minLen, maxLen: 6 });
@@ -433,6 +453,7 @@ function ensurePlayableGrid(force = false) {
     hint = findHintWord(state.grid, { minLen, preferredMinLen: minLen, maxLen: 6 });
     tries++;
   }
+  updateGridRecord();
 }
 
 function pickIceFriendlyLetter() {
@@ -751,18 +772,22 @@ function updateLivePill(invalidShake = false) {
   const word = getTracedWord();
   const valid = isValidWord(word, minLen);
   state.traceValid = valid;
-  liveWordPill.classList.remove('hint-active');
+  liveWordPill.classList.remove('hint-active', 'record');
   liveWordPill.classList.add('active');
   liveWordPill.classList.toggle('valid', valid);
   wordStrip?.classList.add('show-live');
 
   if (valid) {
     const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
-    const isTact = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
-    const previewChain = isTact ? getChainMultiplier(Math.min(5, state.combo + 1)) : 1;
-    const { points } = scoreTrace(cells, state.feverActive, previewChain);
+    const isRecord = isRecordWord(word);
+    const isTact = isRecord || word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
+    const nextStep = isRecord ? Math.min(5, state.combo + 2) : Math.min(5, state.combo + 1);
+    const previewChain = isTact ? getChainMultiplier(nextStep) : 1;
+    const { points } = scoreTrace(cells, state.feverActive, previewChain, isRecord ? 2 : 1);
     const powerTag = word.length >= 7 ? ' 🌈' : word.length === 6 ? ' ⚡' : word.length === 5 ? ' 💣' : '';
-    liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
+    const recordTag = isRecord ? ' 👑×2' : '';
+    liveWordPill.classList.toggle('record', isRecord);
+    liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}${recordTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
   } else {
     liveWordPill.innerHTML = `<span class="live-word">${word}</span>`;
   }
@@ -963,12 +988,6 @@ function handleTraceRelease() {
     if (state.tracePath.length >= 2) {
       sound.invalid();
       updateLivePill(true);
-      if (state.tracePath.length >= minLen && state.combo > 0) {
-        const [lr, lc] = state.tracePath[state.tracePath.length - 1];
-        state.combo = 0;
-        renderer.spawnPopup('💔 CHAÎNE PERDUE', lr, lc, '#ff2a55', 0.95);
-        saveActiveSession();
-      }
     } else {
       updateLivePill();
     }
@@ -1046,6 +1065,7 @@ function restoreUndoSnapshot() {
   state.forgedCell = null;
 
   boardFrame.classList.toggle('fever-active', state.feverActive);
+  updateGridRecord();
   renderWordsBar();
   updateLivePill();
   updateHUD();
@@ -1066,11 +1086,14 @@ function submitValidWord(word, path) {
 
   const minLen = state.levelCfg?.minWordLen || 3;
   const cells = path.map(([r, c]) => state.grid[r][c]);
+  const isRecord = isRecordWord(word);
   const hasSpecialInTrace = cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
-  const isTacticalMove = word.length >= minLen + 1 || hasSpecialInTrace;
+  const isTacticalMove = isRecord || word.length >= minLen + 1 || hasSpecialInTrace;
 
   // Chaîne stratégique plafonnée (×1 -> ×1.25 -> ×1.5 -> ×2 -> ×2.5 -> ×3 MAX) & compteurs mots longs
-  if (isTacticalMove) {
+  if (isRecord) {
+    state.combo = Math.min(5, state.combo + 2);
+  } else if (isTacticalMove) {
     state.combo = Math.min(5, state.combo + 1);
   } else {
     state.combo = 0;
@@ -1078,9 +1101,9 @@ function submitValidWord(word, path) {
   if (word.length >= 4) state.long4Count++;
   if (word.length >= 5) state.long5Count++;
 
-  // Score
+  // Score (avec ×2 supplémentaire si c'est le mot le plus long du plateau)
   const chainMult = getChainMultiplier(state.combo);
-  const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult);
+  const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult, isRecord ? 2 : 1);
   state.score += points;
 
   if (points > state.bestWordPts) {
@@ -1223,19 +1246,27 @@ function submitValidWord(word, path) {
   }
 
   // Sons & Popups (compacts, vifs et espacés sans chevauchement)
-  sound.wordClear(Math.max(1, state.combo), word.length >= 5);
+  if (isRecord) {
+    sound.recordWord();
+    renderer.spawnRecordCelebration(path);
+  } else {
+    sound.wordClear(Math.max(1, state.combo), word.length >= 5);
+  }
   if (hasBomb) sound.bomb();
   if (hasLaser) sound.lightning();
-  renderer.triggerShake(hasBomb || hasLaser ? 9 : word.length >= 5 ? 6 : 3);
+  renderer.triggerShake(isRecord ? 10 : hasBomb || hasLaser ? 9 : word.length >= 5 ? 6 : 3);
 
   const [midR, midC] = path[Math.floor(path.length / 2)];
   renderer.spawnPopup(
     `${word} +${(points + bonusPoints).toLocaleString('fr-FR')}`,
     midR,
     midC,
-    tileMult > 1 ? '#ff2aff' : '#00ff88',
-    word.length >= 5 ? 1.1 : 1.0
+    isRecord ? '#ffea00' : (tileMult > 1 ? '#ff2aff' : '#00ff88'),
+    isRecord ? 1.15 : (word.length >= 5 ? 1.1 : 1.0)
   );
+  if (isRecord) {
+    renderer.spawnPopup('👑 MOT RECORD ×2 !', Math.max(0.5, midR - 1.3), midC, '#ff2aff', 1.08);
+  }
   if (chainMult > 1) {
     renderer.spawnPopup(`⚡ CHAÎNE ×${chainMult}`, Math.max(0.5, midR - 0.9), midC, '#ffea00', 0.96);
   }
@@ -1985,6 +2016,7 @@ window.addEventListener('pagehide', saveActiveSession);
 // Reprise de la partie en cours si existante, sinon écran d'accueil
 if (!restoreActiveSession()) {
   state.grid = buildLevelGrid(state.levelCfg);
+  updateGridRecord();
   updateIntroOverlay();
   updateHUD();
 }

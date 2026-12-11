@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=53';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=54';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -21,6 +21,7 @@ export class Renderer {
     this.popups = [];
     this.shockwaves = [];
     this.lasers = [];
+    this.celebrations = [];
     this.shake = 0;
     this.resize();
   }
@@ -166,6 +167,46 @@ export class Renderer {
     });
   }
 
+  spawnRecordCelebration(path) {
+    const cs = this.cellSize || 64;
+    let sumR = 0;
+    let sumC = 0;
+    for (const [r, c] of path) {
+      sumR += r;
+      sumC += c;
+      const px = (c + 0.5) * cs;
+      const py = (r + 0.5) * cs;
+      for (let i = 0; i < 4; i++) {
+        const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.6;
+        const speed = 2.0 + Math.random() * 3.8;
+        this.pushParticle({
+          x: px,
+          y: py,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          size: 5 + Math.random() * 4.5,
+          color: i % 2 === 0 ? '#ffea00' : (i === 1 ? '#ffffff' : '#ff2aff'),
+          alpha: 1,
+          decay: 0.022 + Math.random() * 0.012,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 0.25,
+          star: true
+        });
+      }
+    }
+    const len = Math.max(1, path.length);
+    const cx = (sumC / len + 0.5) * cs;
+    const cy = (sumR / len + 0.5) * cs;
+    this.celebrations.push({
+      x: cx,
+      y: cy,
+      radius: cs * 0.35,
+      maxRadius: Math.max(this.width, this.height) * 0.68,
+      rot: 0,
+      life: 1
+    });
+  }
+
   spawnPopup(text, gridR, gridC, color = '#ffea00', scale = 1) {
     const cs = this.cellSize || 64;
     const x = Math.min(Math.max((gridC + 0.5) * cs, 48), Math.max(48, this.width - 48));
@@ -203,7 +244,8 @@ export class Renderer {
       this.particles.length > 0 ||
       this.popups.length > 0 ||
       this.shockwaves.length > 0 ||
-      this.lasers.length > 0
+      this.lasers.length > 0 ||
+      this.celebrations.length > 0
     ) {
       return true;
     }
@@ -274,6 +316,14 @@ export class Renderer {
       pop.life -= 0.015 * dtScale;
       pop.alpha = Math.min(1, pop.life * 2.4);
       if (pop.life <= 0) this.popups.splice(i, 1);
+    }
+
+    for (let i = this.celebrations.length - 1; i >= 0; i--) {
+      const cel = this.celebrations[i];
+      cel.radius += (cel.maxRadius - cel.radius) * Math.min(0.45, 0.16 * dtScale);
+      cel.rot += 0.045 * dtScale;
+      cel.life -= 0.024 * dtScale;
+      if (cel.life <= 0) this.celebrations.splice(i, 1);
     }
   }
 
@@ -897,13 +947,61 @@ export class Renderer {
       ctx.restore();
     }
 
+    for (const cel of this.celebrations) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, cel.life);
+      ctx.translate(cel.x, cel.y);
+      ctx.rotate(cel.rot);
+
+      const rays = 12;
+      ctx.lineWidth = 3 * cel.life;
+      ctx.strokeStyle = '#ffea00';
+      for (let i = 0; i < rays; i++) {
+        const a = (Math.PI * 2 * i) / rays;
+        const rIn = cel.radius * 0.45;
+        const rOut = cel.radius * 0.95;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+        ctx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, cel.radius * 0.72, 0, Math.PI * 2);
+      ctx.lineWidth = 4 * cel.life;
+      ctx.strokeStyle = '#ff2aff';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, cel.radius, 0, Math.PI * 2);
+      ctx.lineWidth = 3 * cel.life;
+      ctx.strokeStyle = '#ffea00';
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.alpha);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      if (p.star) {
+        const s = p.size;
+        ctx.beginPath();
+        ctx.moveTo(0, -s);
+        ctx.lineTo(s * 0.28, -s * 0.28);
+        ctx.lineTo(s, 0);
+        ctx.lineTo(s * 0.28, s * 0.28);
+        ctx.lineTo(0, s);
+        ctx.lineTo(-s * 0.28, s * 0.28);
+        ctx.lineTo(-s, 0);
+        ctx.lineTo(-s * 0.28, -s * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      }
       ctx.restore();
     }
 
