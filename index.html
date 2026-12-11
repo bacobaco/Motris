@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=54" />
+  <link rel="stylesheet" href="style.css?v=55" />
 </head>
 
 <body>
@@ -61,8 +61,8 @@
       <span class="minlen-chip" id="minLenChip" style="display:none;">4+ LET.</span>
       <span class="sub-goal-chip" id="subGoalChip" style="display:none;">❄️ 0/4</span>
 
-      <div class="fever-pill" title="Enchaîne les mots tactiques pour activer Fièvre ×2 !">
-        <span>🔥</span>
+      <div class="fever-pill" title="Fièvre ×2 : atteint 100 % pour doubler tous tes points pendant 3 coups !">
+        <span class="fever-tag">🔥<span class="fever-label"> FIÈVRE</span></span>
         <div class="fever-track">
           <div class="fever-fill" id="feverFill"></div>
         </div>
@@ -258,44 +258,63 @@
     </div>
   </div>
 
-  <!-- Aide rapide -->
+  <!-- Aide complète et règles du jeu -->
   <div class="modal-backdrop" id="helpModal">
-    <div class="modal-card">
+    <div class="modal-card modal-card-help">
       <div class="modal-header">
-        <h3>📖 Comment jouer à MOTRIS</h3>
+        <h3>📖 Règles complètes de MOTRIS</h3>
         <button class="icon-btn" id="closeHelpBtn" aria-label="Fermer">✕</button>
       </div>
-      <ul class="help-list">
-        <li><strong>1 geste simple</strong> : glisse sur <strong>3 lettres voisines ou plus</strong> (même en diagonale)
-          et relâche ! Revenir en arrière efface la dernière lettre.</li>
-        <li><strong>Bonus forgés & tuiles cadeaux</strong> :
-          <br />• <strong>5 lettres</strong> → <strong>💣 Bombe</strong> (explose en 3×3)
-          <br />• <strong>6 lettres</strong> → <strong>⚡ Éclair</strong> (détruit toute sa ligne + colonne)
-          <br />• <strong>7+ lettres</strong> → <strong>🌈 Prisme</strong> (détruit toutes les cases de la dernière
-          lettre tracée !)
-          <br />• <strong>🔥 Brasier</strong> → fait fondre jusqu'à <strong>2 glaces</strong>
-          <br />• <strong>+1 (⏰)</strong> → offre <strong>+1 coup</strong> supplémentaire !
-        </li>
-        <li><strong>Chaîne tactique ⚡ (max ×3) &amp; Mot Record 👑</strong> : chaque mot plus long que le minimum ou
-          activant un bonus/glace monte la chaîne (<code>×1,25 → ×1,5 → ×2 → ×2,5 → ×3</code>). Un mot simple minimal
-          (3 lettres en normal ou 4 lettres en Défi 4+, sans bonus ni glace) la remet à ×1 — <em>un mot invalide ne
-            casse pas ta chaîne</em> ! Trouver le <strong>mot le plus long possible du plateau</strong> déclenche un
-          bonus spécial <strong>👑 MOT RECORD ×2</strong> et +2 crans de chaîne !
-        </li>
-        <li><strong>Thèmes variés & Obstacles</strong> : chaque niveau alterne entre 6 thèmes
-          (<em>Classique, Trésor ×3, Banquise &amp; Brasier, Pluie de Bonus, Chasse au Temps, Défi 4+ Lettres</em>).
-          <br />• <strong>❄️ / ❄️×2 Glaces</strong> : inclus-les dans un mot pour les fissurer puis briser.
-          <br />• <strong>🪨 Rochers</strong> : forme un mot juste à côté pour les détruire.
-          <br />• <strong>⏳ Compte à rebours</strong> : utilise cette lettre avant 0, sinon <strong>-2 coups</strong> !
-        </li>
-        <li><strong>Étoiles ★</strong> : <strong>1★</strong> pour l'objectif réussi ; <strong>2★</strong> et
-          <strong>3★</strong> en dépassant le score cible <strong>ou</strong> en gagnant avec <strong>3+ / 5+ coups
-            d'avance</strong> ! Sur un niveau « Score », tu peux continuer tes coups après 1★ pour grimper ou cliquer
-          sur <strong>🏁 Valider</strong>.
-        </li>
-        <li><strong>Définitions</strong> : clique ou survole n'importe quel mot validé au-dessus du plateau pour voir sa
-          définition Wiktionnaire et ses points.</li>
-      </ul>
+      <div class="help-sections">
+        <section class="help-sec">
+          <h4>1. Tracer un mot &amp; marquer des points</h4>
+          <ul class="help-list">
+            <li>Glisse le doigt sur <strong>3 à 8 lettres voisines</strong> (horizontale, verticale ou diagonale), sans repasser deux fois par la même case, puis relâche. Revenir sur la case précédente annule la dernière lettre.</li>
+            <li>Avant de relâcher, la pilule au-dessus de la grille passe au <strong>vert</strong> si le mot existe et affiche ses <strong>points exacts</strong>. Relâcher un mot invalide annule simplement le tracé, <em>sans perte de coup ni de chaîne</em>.</li>
+            <li>Les lettres rares (<strong>J, Q, H, K, W, X, Y, Z</strong>) ajoutent <strong>+35 %</strong> au mot.</li>
+          </ul>
+        </section>
+
+        <section class="help-sec">
+          <h4>2. Multiplicateurs, Chaîne ⚡, Fièvre 🔥 &amp; Mot Record 👑</h4>
+          <ul class="help-list">
+            <li><strong>Cases ×2 / ×3</strong> : multiplient le score du mot (cumulables entre elles, ex. ×2 et ×3 = ×6).</li>
+            <li><strong>Chaîne tactique ⚡ (max ×3)</strong> : enchaîne des mots qui dépassent le minimum (<code>4+</code> lettres en normal, <code>5+</code> en Défi 4+) <strong>ou</strong> touchent un bonus, une glace ou une tuile cadeau pour grimper : <code>×1,25 → ×1,5 → ×2 → ×2,5 → ×3 MAX</code>. Un mot simple minimal (longueur minimale sans bonus ni glace) la remet à ×1.</li>
+            <li><strong>Barre de Fièvre 🔥 (×2 pendant 3 coups)</strong> : chaque mot validé charge la jauge (<code>+14 %</code> mot minimal, <code>+26 %</code> mot tactique, <code>+38 %</code> 5 lettres, <code>+50 %</code> 6+ lettres). À <strong>100 %</strong>, le mode <strong>Fièvre ×2</strong> s'active pendant <strong>3 coups</strong> (<code>×2 (3)</code>) et <strong>double tous tes points</strong> !</li>
+            <li><strong>Mot Record du plateau 👑 (×2)</strong> : le jeu détecte la longueur maximale jouable sur ta grille (5 à 8 lettres). Trouve ce mot record pour voir briller <strong>👑×2</strong>, <strong>doubler</strong> ses points et gagner <strong>+2 crans de Chaîne</strong> !</li>
+          </ul>
+        </section>
+
+        <section class="help-sec">
+          <h4>3. Bonus forgés &amp; Tuiles cadeaux</h4>
+          <ul class="help-list">
+            <li><strong>5 lettres → 💣 Bombe</strong> : explose toute la zone <strong>3×3</strong> (+500 pts).</li>
+            <li><strong>6 lettres → ⚡ Éclair</strong> : détruit toute sa <strong>ligne et sa colonne</strong> (+900 pts).</li>
+            <li><strong>7+ lettres → 🌈 Prisme</strong> : détruit <strong>toutes les cases du plateau</strong> portant la dernière lettre tracée + ses 4 voisines (+1 500 pts).</li>
+            <li><strong>🔥 Brasier</strong> : fait fondre jusqu'à <strong>2 glaces</strong> sur le plateau (+300 pts).</li>
+            <li><strong>+1 (⏰)</strong> : t'offre immédiatement <strong>+1 coup</strong> supplémentaire (+250 pts).</li>
+          </ul>
+        </section>
+
+        <section class="help-sec">
+          <h4>4. Thèmes rotatifs &amp; Obstacles</h4>
+          <ul class="help-list">
+            <li><strong>6 thèmes variés</strong> : <em>Classique ⚡</em>, <em>Trésor ×3 💎</em> (beaucoup de ×2/×3), <em>Banquise &amp; Brasier 🔥</em>, <em>Pluie de Bonus 💣</em> (bonus initiaux et explosions à +50 %), <em>Chasse au Temps ⏰</em> (bonus +1 coup) et <em>Défi 4+ Lettres 📏</em> (mots de 4+ lettres requis).</li>
+            <li><strong>❄️ / ❄️×2 Glaces</strong> : inclus-les dans un mot (ou touche-les avec un bonus / 🔥) pour les fissurer puis briser.</li>
+            <li><strong>🪨 Rochers</strong> : forme un mot ou déclenche une explosion juste à côté pour les détruire.</li>
+            <li><strong>⏳ Compte à rebours</strong> : utilise cette lettre avant 0 ! Sinon elle explose (<strong>-2 coups</strong>, gèle 2 voisines et remet la Chaîne à ×1). Désamorcer rapporte +1 000 pts (ou +1 coup et +600 pts en thème <em>Chasse au Temps</em>).</li>
+          </ul>
+        </section>
+
+        <section class="help-sec">
+          <h4>5. Étoiles ★, Outils &amp; Sauvegarde</h4>
+          <ul class="help-list">
+            <li><strong>Étoiles ★</strong> : <strong>1★</strong> pour l'objectif atteint ; <strong>2★</strong> et <strong>3★</strong> en atteignant les seuils de score <strong>ou</strong> avec <strong>3+ / 5+ coups d'avance</strong>. Sur un niveau « Score », clique <strong>🏁 Valider</strong> dès 1★ ou poursuis pour viser 3★.</li>
+            <li><strong>Outils</strong> : <strong>🔀 Mélanger</strong> (2×), <strong>💡 Indice</strong> (2×, vise l'objectif), <strong>↩️ Annuler coup</strong> et <strong>🏳️ Abandonner</strong> (2 clics pour confirmer).</li>
+            <li><strong>Définitions &amp; Top 10</strong> : clique sur un mot validé pour lire sa définition Wiktionnaire et ses points. Ta partie est sauvegardée automatiquement même après rafraîchissement, et ton score total cumulé alimente le <strong>🏆 Top 10 Mondial</strong>.</li>
+          </ul>
+        </section>
+      </div>
     </div>
   </div>
 

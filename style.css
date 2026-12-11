@@ -314,6 +314,20 @@ body {
   font-weight: 800;
 }
 
+.fever-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.fever-label {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffb3ff;
+}
+
 .fever-pill>span:first-child {
   font-size: 1.22rem;
   line-height: 1;
@@ -1206,20 +1220,52 @@ body {
   animation: pulseLow 0.6s ease-in-out infinite alternate;
 }
 
-.help-list {
+.help-sections {
   overflow-y: auto;
   flex: 1;
-  padding-left: 18px;
+  min-height: 0;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
-  gap: 13px;
-  font-size: 1.02rem;
-  line-height: 1.52;
+  gap: 11px;
+  padding-right: 4px;
+}
+
+.help-sec {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+
+.help-sec h4 {
+  margin: 0 0 7px 0;
+  font-size: 0.98rem;
+  font-weight: 900;
+  color: var(--neon-cyan);
+  letter-spacing: 0.02em;
+}
+
+.help-list {
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.94rem;
+  line-height: 1.46;
   color: #dbe7f5;
 }
 
 .help-list strong {
   color: var(--text-main);
+}
+
+.help-list code {
+  background: rgba(0, 245, 255, 0.12);
+  color: #b3ffff;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.88em;
 }
 
 /* Classement Top 10 Mondial */
@@ -1384,6 +1430,10 @@ body {
   .chain-chip {
     font-size: 0.76rem;
     padding: 2px 7px;
+  }
+
+  .fever-label {
+    display: none;
   }
 
   .fever-pill>span:first-child {
@@ -1693,6 +1743,10 @@ body {
     margin-left: auto;
     font-size: 1.1rem;
     gap: 8px;
+  }
+
+  .fever-label {
+    display: none;
   }
 
   .fever-pill>span:first-child {
@@ -2022,6 +2076,10 @@ body {
     margin-left: auto;
     font-size: 1.08rem;
     gap: 7px;
+  }
+
+  .fever-label {
+    display: none;
   }
 
   .fever-pill>span:first-child {
