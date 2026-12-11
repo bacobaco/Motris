@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=47" />
+  <link rel="stylesheet" href="style.css?v=53" />
 </head>
 
 <body>
@@ -56,10 +56,12 @@
         <span class="goal-score-text" id="goalScoreText">0 / 2 500</span>
       </div>
 
+      <span class="theme-chip" id="themeChip" style="display:none;">⚡ Classique</span>
+      <span class="chain-chip" id="chainChip" style="display:none;">⚡×1.25</span>
       <span class="minlen-chip" id="minLenChip" style="display:none;">4+ LET.</span>
       <span class="sub-goal-chip" id="subGoalChip" style="display:none;">❄️ 0/4</span>
 
-      <div class="fever-pill" title="Enchaîne des mots de 4+ lettres pour activer Fièvre ×2 !">
+      <div class="fever-pill" title="Enchaîne les mots tactiques pour activer Fièvre ×2 !">
         <span>🔥</span>
         <div class="fever-track">
           <div class="fever-fill" id="feverFill"></div>
@@ -266,26 +268,26 @@
       <ul class="help-list">
         <li><strong>1 geste simple</strong> : glisse sur <strong>3 lettres voisines ou plus</strong> (même en diagonale)
           et relâche ! Revenir en arrière efface la dernière lettre.</li>
-        <li><strong>Mots longs = Bonus créés</strong> :
-          <br />• <strong>5 lettres</strong> → crée une <strong>💣 Bombe</strong> (explose en 3×3)
-          <br />• <strong>6 lettres</strong> → crée un <strong>⚡ Éclair</strong> (détruit toute sa ligne)
-          <br />• <strong>7+ lettres</strong> → crée une <strong>🌈 Supernova</strong> (ligne + colonne)
+        <li><strong>Bonus forgés & tuiles cadeaux</strong> :
+          <br />• <strong>5 lettres</strong> → <strong>💣 Bombe</strong> (explose en 3×3)
+          <br />• <strong>6 lettres</strong> → <strong>⚡ Éclair</strong> (détruit toute sa ligne + colonne)
+          <br />• <strong>7+ lettres</strong> → <strong>🌈 Prisme</strong> (détruit toutes les cases de la dernière lettre tracée !)
+          <br />• <strong>🔥 Brasier</strong> → fait fondre jusqu'à <strong>2 glaces</strong>
+          <br />• <strong>+1 (⏰)</strong> → offre <strong>+1 coup</strong> supplémentaire !
         </li>
-        <li><strong>Obstacles & Défis</strong> :
-          <br />• <strong>❄️ / ❄️×2 Glaces</strong> : inclus-les dans un mot pour les fissurer puis les briser !
+        <li><strong>Chaîne tactique ⚡ (max ×3)</strong> : chaque mot plus long que le minimum ou activant un
+          bonus/glace monte la chaîne (<code>×1,25 → ×1,5 → ×2 → ×2,5 → ×3</code>). Un mot simple minimal ou invalide la remet à ×1.
+        </li>
+        <li><strong>Thèmes variés & Obstacles</strong> : chaque niveau alterne entre 6 thèmes
+          (<em>Classique, Trésor ×3, Banquise &amp; Brasier, Pluie de Bonus, Chasse au Temps, Défi 4+ Lettres</em>).
+          <br />• <strong>❄️ / ❄️×2 Glaces</strong> : inclus-les dans un mot pour les fissurer puis briser.
           <br />• <strong>🪨 Rochers</strong> : forme un mot juste à côté pour les détruire.
           <br />• <strong>⏳ Compte à rebours</strong> : utilise cette lettre avant 0, sinon <strong>-2 coups</strong> !
-          <br />• <strong>4+ LET.</strong> : dès le niveau 6, seuls les mots de 4 lettres ou plus comptent.
         </li>
         <li><strong>Étoiles ★</strong> : <strong>1★</strong> pour l'objectif réussi ; <strong>2★</strong> et
           <strong>3★</strong> en dépassant le score cible <strong>ou</strong> en gagnant avec <strong>3+ / 5+ coups
             d'avance</strong> ! Sur un niveau « Score », tu peux continuer tes coups après 1★ pour grimper ou cliquer
           sur <strong>🏁 Valider</strong>.
-        </li>
-        <li><strong>Série sans fausse note (⚡)</strong> : chaque mot de <strong>4+ lettres</strong> augmente ton bonus
-          de <strong>+25 %</strong> (<code>SÉRIE 2</code>, <code>3</code>…). Attention : un <strong>mot
-            invalide</strong>,
-          un mot de 3 lettres ou une bombe <strong>⏳</strong> qui explose remet la série à zéro !
         </li>
         <li><strong>Définitions</strong> : clique ou survole n'importe quel mot validé au-dessus du plateau pour voir sa
           définition Wiktionnaire et ses points.</li>
@@ -293,7 +295,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=52"></script>
+  <script type="module" src="js/main.js?v=53"></script>
 </body>
 
 </html>

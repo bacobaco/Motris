@@ -2,7 +2,12 @@
 
 const SUPABASE_URL = 'https://fknqjxfwhadhtzcoijlj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_o8WxyWOdc0q6z3uSK_YwvA_Vnd-MVj_';
-const PLAYER_STORAGE_KEY = 'motris3_player';
+const PLAYER_STORAGE_KEY = 'motris4_player';
+
+// Nettoyage unique des anciennes clés v3 lors du passage à Motris 4.0
+try {
+  localStorage.removeItem('motris3_player');
+} catch { }
 
 function createPlayerId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -46,7 +51,7 @@ export function savePlayerName(rawName) {
 }
 
 export async function fetchTop10() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_motris_top10`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_motris_top10_v4`, {
     method: 'GET',
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY
@@ -64,7 +69,7 @@ export async function submitPlayerScore({ score, stars, level, name }) {
   if (!cleanName || score <= 0) return { skipped: true };
 
   const profile = savePlayerName(cleanName);
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_motris_score`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_motris_score_v4`, {
     method: 'POST',
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY,

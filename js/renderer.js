@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=43';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=53';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -167,13 +167,29 @@ export class Renderer {
   }
 
   spawnPopup(text, gridR, gridC, color = '#ffea00', scale = 1) {
-    const x = (gridC + 0.5) * this.cellSize;
-    const y = Math.max((gridR + 0.35) * this.cellSize, 42);
+    const cs = this.cellSize || 64;
+    const x = Math.min(Math.max((gridC + 0.5) * cs, 48), Math.max(48, this.width - 48));
+    let y = Math.min(Math.max((gridR + 0.35) * cs, 28), Math.max(28, this.height - 24));
+
+    // Éviter le chevauchement vertical avec les popups actifs à proximité
+    for (let pass = 0; pass < 6; pass++) {
+      let collided = false;
+      for (const p of this.popups) {
+        if (Math.abs(p.x - x) < 135 && Math.abs(p.y - y) < 30) {
+          const upY = y - 32;
+          y = upY >= 24 ? upY : Math.min(this.height - 20, y + 32);
+          collided = true;
+          break;
+        }
+      }
+      if (!collided) break;
+    }
+
     this.popups.push({
       text,
       x,
       y,
-      vy: -0.22,
+      vy: -0.78,
       alpha: 1,
       color,
       scale,
@@ -220,7 +236,7 @@ export class Renderer {
     for (let r = 0; r < this.size; r++) {
       for (let c = 0; c < this.size; c++) {
         const cell = grid[r]?.[c];
-        if (cell && cell.power) return true;
+        if (cell && (cell.power || cell.flame || cell.extraMove)) return true;
       }
     }
     return false;
@@ -242,21 +258,21 @@ export class Renderer {
 
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
-      s.radius += (s.maxRadius - s.radius) * Math.min(0.45, 0.11 * dtScale);
-      s.alpha -= 0.024 * dtScale;
+      s.radius += (s.maxRadius - s.radius) * Math.min(0.55, 0.22 * dtScale);
+      s.alpha -= 0.048 * dtScale;
       if (s.alpha <= 0) this.shockwaves.splice(i, 1);
     }
 
     for (let i = this.lasers.length - 1; i >= 0; i--) {
-      this.lasers[i].alpha -= 0.028 * dtScale;
+      this.lasers[i].alpha -= 0.055 * dtScale;
       if (this.lasers[i].alpha <= 0) this.lasers.splice(i, 1);
     }
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const pop = this.popups[i];
       pop.y += pop.vy * dtScale;
-      pop.life -= 0.0042 * dtScale;
-      pop.alpha = Math.min(1, pop.life * 2.8);
+      pop.life -= 0.015 * dtScale;
+      pop.alpha = Math.min(1, pop.life * 2.4);
       if (pop.life <= 0) this.popups.splice(i, 1);
     }
   }
@@ -273,12 +289,12 @@ export class Renderer {
         if (cell.scale === undefined) cell.scale = 1;
 
         if (cell.y < r || cell.vy !== 0) {
-          cell.vy += 0.032 * dtScale;
+          cell.vy += 0.052 * dtScale;
           cell.y += cell.vy * dtScale;
           if (cell.y >= r) {
             if (Math.abs(cell.vy) > 0.12) {
               cell.y = r;
-              cell.vy = -cell.vy * 0.3;
+              cell.vy = -cell.vy * 0.25;
             } else {
               cell.y = r;
               cell.vy = 0;
@@ -287,7 +303,7 @@ export class Renderer {
         }
 
         if (cell.scale < 1) {
-          cell.scale = Math.min(1, cell.scale + 0.065 * dtScale);
+          cell.scale = Math.min(1, cell.scale + 0.11 * dtScale);
         }
       }
     }
@@ -321,7 +337,7 @@ export class Renderer {
 
     ctx.save();
 
-    const pPulse = cell.power ? this.getPowerPulse(now) : 0;
+    const pPulse = (cell.power || cell.flame || cell.extraMove) ? this.getPowerPulse(now) : 0;
 
     let totalScale = cell.scale ?? 1;
     if (clearingProgress > 0) {
@@ -479,7 +495,7 @@ export class Renderer {
     }
 
     // Lettre principale (ajustée si des badges occupent le haut ou le bas)
-    const hasTopBadge = Boolean(cell.power || cell.mult > 1 || hasTimer);
+    const hasTopBadge = Boolean(cell.power || cell.mult > 1 || hasTimer || cell.flame || cell.extraMove);
     let letterScale = 0.58;
     let letterY = cy + 1;
     if (hasTopBadge && iceLevel > 0) {
@@ -544,21 +560,30 @@ export class Renderer {
       ctx.fillText(`⏳${cell.timer}`, tx + tW / 2, ty + tH / 2 + 0.5);
     }
 
-    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 (coin haut-droit, reflet discret toutes les 10 s)
-    if (cell.power && !(hasTimer && cell.mult > 1)) {
-      const badgeSize = Math.max(17, Math.floor(rh * 0.31));
+    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 / 🔥 / +1 (coin haut-droit, reflet discret toutes les 10 s)
+    const badgeKind = cell.power || (cell.flame ? 'flame' : cell.extraMove ? 'extraMove' : null);
+    if (badgeKind && !(hasTimer && cell.mult > 1)) {
+      const badgeSize = Math.max(16, Math.floor(rh * 0.3));
       const bx = rx + rw - badgeSize * 0.42;
       const by = ry + badgeSize * 0.42;
-      const pulseColor = cell.power === 'bomb'
+      const pulseColor = badgeKind === 'bomb'
         ? '#ff2a55'
-        : cell.power === 'lightning'
+        : badgeKind === 'lightning'
           ? '#ffea00'
-          : '#ff2aff';
-      const strokeColor = cell.power === 'bomb'
+          : badgeKind === 'flame'
+            ? '#ff8a00'
+            : badgeKind === 'extraMove'
+              ? '#00ff88'
+              : '#ff2aff';
+      const strokeColor = badgeKind === 'bomb'
         ? '#ff2a55'
-        : cell.power === 'lightning'
+        : badgeKind === 'lightning'
           ? '#00f5ff'
-          : '#ff2aff';
+          : badgeKind === 'flame'
+            ? '#ff8a00'
+            : badgeKind === 'extraMove'
+              ? '#00ff88'
+              : '#ff2aff';
 
       if (pPulse > 0) {
         ctx.save();
@@ -587,7 +612,7 @@ export class Renderer {
       ctx.strokeStyle = strokeColor;
       ctx.stroke();
 
-      if (cell.power === 'lightning') {
+      if (badgeKind === 'lightning') {
         const s = badgeSize * 0.34;
         ctx.beginPath();
         ctx.moveTo(bx + s * 0.18, by - s * 1.05);
@@ -602,9 +627,19 @@ export class Renderer {
         ctx.lineWidth = 0.9;
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
+      } else if (badgeKind === 'extraMove') {
+        ctx.fillStyle = '#00ff88';
+        ctx.font = `900 ${Math.max(9, Math.floor(badgeSize * 0.46))}px Outfit, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+1', bx, by + 0.5);
       } else {
-        const icon = cell.power === 'bomb' ? '💣' : '🌈';
-        ctx.font = `${Math.max(11, Math.floor(badgeSize * 0.64))}px Outfit, sans-serif`;
+        const icon = badgeKind === 'bomb'
+          ? '💣'
+          : badgeKind === 'flame'
+            ? '🔥'
+            : '🌈';
+        ctx.font = `${Math.max(10, Math.floor(badgeSize * 0.6))}px Outfit, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(icon, bx, by + 0.5);
@@ -661,9 +696,9 @@ export class Renderer {
     const len = path.length;
     const elapsed = Math.max(0, now - (state.hintStart || now));
 
-    // Animation très lente guidée case par case (950 ms/lettre) + pause (2400 ms)
-    const stepMs = 950;
-    const holdMs = 2400;
+    // Animation vive et lisible case par case (420 ms/lettre) + pause (1100 ms)
+    const stepMs = 420;
+    const holdMs = 1100;
     const cycleMs = Math.max(1, (len - 1) * stepMs) + holdMs;
     const tCycle = elapsed % cycleMs;
     const prog = Math.min(len - 1, tCycle / stepMs);
@@ -750,19 +785,19 @@ export class Renderer {
       if (alpha > 0.02) {
         const icon = state.hintIcon || (state.hintHitsIce ? '💡❄️' : '💡');
         const label = `${icon} ${state.hintWord}`;
-        let fontSize = Math.max(32, Math.floor(cs * 0.6));
-        const maxPillW = this.width - 12;
+        let fontSize = Math.max(20, Math.floor(cs * 0.38));
+        const maxPillW = this.width - 16;
 
         ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
         let textW = ctx.measureText(label).width;
-        while (textW + 42 > maxPillW && fontSize > 20) {
+        while (textW + 30 > maxPillW && fontSize > 15) {
           fontSize -= 2;
           ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
           textW = ctx.measureText(label).width;
         }
 
-        const pillW = Math.min(maxPillW, textW + 42);
-        const pillH = Math.max(50, fontSize * 1.54);
+        const pillW = Math.min(maxPillW, textW + 30);
+        const pillH = Math.max(36, fontSize * 1.48);
         const px = (this.width - pillW) / 2;
         const py = bannerY - pillH / 2;
 
@@ -875,12 +910,12 @@ export class Renderer {
     for (const pop of this.popups) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, pop.alpha);
-      const basePx = Math.max(28, Math.floor(cs * 0.44));
+      const basePx = Math.max(16, Math.floor(cs * 0.27));
       let fontSize = Math.floor(basePx * pop.scale);
       const maxW = this.width - 16;
       ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
       let tw = ctx.measureText(pop.text).width;
-      while (tw > maxW && fontSize > 18) {
+      while (tw > maxW && fontSize > 13) {
         fontSize -= 2;
         ctx.font = `900 ${fontSize}px Outfit, sans-serif`;
         tw = ctx.measureText(pop.text).width;

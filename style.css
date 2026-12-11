@@ -267,6 +267,32 @@ body {
   color: #00ff88;
 }
 
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(0, 245, 255, 0.5);
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.chain-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 900;
+  background: rgba(255, 234, 0, 0.18);
+  border: 1px solid rgba(255, 234, 0, 0.65);
+  color: #ffea00;
+  white-space: nowrap;
+}
+
 .minlen-chip {
   display: inline-flex;
   align-items: center;
@@ -1347,9 +1373,11 @@ body {
   }
 
   .sub-goal-chip,
-  .minlen-chip {
-    font-size: 0.78rem;
-    padding: 2px 8px;
+  .minlen-chip,
+  .theme-chip,
+  .chain-chip {
+    font-size: 0.76rem;
+    padding: 2px 7px;
   }
 
   .fever-pill>span:first-child {
@@ -1648,9 +1676,11 @@ body {
   }
 
   .sub-goal-chip,
-  .minlen-chip {
-    font-size: 1.08rem;
-    padding: 5px 14px;
+  .minlen-chip,
+  .theme-chip,
+  .chain-chip {
+    font-size: 1.04rem;
+    padding: 5px 13px;
   }
 
   .fever-pill {
@@ -1975,9 +2005,11 @@ body {
   }
 
   .sub-goal-chip,
-  .minlen-chip {
-    font-size: 1.04rem;
-    padding: 5px 12px;
+  .minlen-chip,
+  .theme-chip,
+  .chain-chip {
+    font-size: 1.0rem;
+    padding: 4px 11px;
   }
 
   .fever-pill {

@@ -72,17 +72,24 @@ export function pickFrenchLetter(grid = null) {
 }
 
 // Calcul du score d'un tracé : base généreuse + points lettres + bonus tuiles + combo + fièvre
-export function scoreTrace(cells, feverActive = false, combo = 1) {
+export const CHAIN_MULTS = [1, 1.25, 1.5, 2, 2.5, 3];
+
+export function getChainMultiplier(chainStep = 0) {
+  const idx = Math.max(0, Math.min(CHAIN_MULTS.length - 1, Math.floor(chainStep)));
+  return CHAIN_MULTS[idx];
+}
+
+export function scoreTrace(cells, feverActive = false, chainMult = 1) {
   const len = cells.length;
   const baseByLen = {
-    3: 250,
-    4: 650,
-    5: 1400,
-    6: 2800,
-    7: 5000,
-    8: 8000
+    3: 240,
+    4: 620,
+    5: 1350,
+    6: 2600,
+    7: 4500,
+    8: 7200
   };
-  let base = baseByLen[Math.min(len, 8)] || (8000 + (len - 8) * 3000);
+  let base = baseByLen[Math.min(len, 8)] || (7200 + (len - 8) * 2600);
   let letterBonus = 0;
   let tileMult = 1;
   let hasRare = false;
@@ -97,9 +104,10 @@ export function scoreTrace(cells, feverActive = false, combo = 1) {
   if (hasRare) total = Math.round(total * 1.35);
   total *= tileMult;
   if (feverActive) total *= 2;
-  if (combo > 1) total = Math.round(total * (1 + (combo - 1) * 0.25));
+  const effectiveChain = Math.max(1, Math.min(3, Number(chainMult) || 1));
+  if (effectiveChain > 1) total = Math.round(total * effectiveChain);
 
-  return { points: total, tileMult };
+  return { points: total, tileMult, chainMult: effectiveChain };
 }
 
 // DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (cible l'objectif secondaire si précisé)
@@ -183,19 +191,16 @@ export function findHintWord(grid, options = 4) {
             }
           }
         } else if (cell.power === 'lightning') {
-          for (let col = 0; col < size; col++) {
-            if (isIce[r][col]) {
+          for (let k = 0; k < size; k++) {
+            if (isIce[r][k] || isIce[k][c]) {
               powerHitsIce[r][c] = 'lightning';
               break;
             }
           }
-        } else if (cell.power === 'supernova') {
-          for (let k = 0; k < size; k++) {
-            if (isIce[r][k] || isIce[k][c]) {
-              powerHitsIce[r][c] = 'supernova';
-              break;
-            }
-          }
+        } else if (cell.power === 'prism' || cell.power === 'supernova') {
+          powerHitsIce[r][c] = 'prism';
+        } else if (cell.flame) {
+          powerHitsIce[r][c] = 'flame';
         }
       }
     }

@@ -1,25 +1,32 @@
-import { getLevelConfig } from './levels.js?v=36';
+import { getLevelConfig } from './levels.js?v=53';
 import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
   findHintWord,
+  getChainMultiplier,
   RARE_LETTERS
-} from './words.js?v=43';
-import { Renderer } from './renderer.js?v=50';
-import { sound } from './audio.js?v=36';
-import { fetchDefinition } from './definitions.js?v=42';
+} from './words.js?v=53';
+import { Renderer } from './renderer.js?v=53';
+import { sound } from './audio.js?v=53';
+import { fetchDefinition } from './definitions.js?v=53';
 import {
   getPlayerProfile,
   fetchTop10,
   submitPlayerScore
-} from './leaderboard.js?v=46';
+} from './leaderboard.js?v=53';
 
 const GRID_SIZE = 6;
-const CLEAR_DURATION = 420;
-const HINT_DURATION_MS = 13000;
-const STORAGE_KEY = 'motris3_progress';
-const SESSION_STORAGE_KEY = 'motris3_session';
+const CLEAR_DURATION = 230;
+const HINT_DURATION_MS = 7500;
+const STORAGE_KEY = 'motris4_progress';
+const SESSION_STORAGE_KEY = 'motris4_session';
+
+// Nettoyage unique des anciennes sauvegardes v3 lors de la refonte Motris 4.0
+try {
+  localStorage.removeItem('motris3_progress');
+  localStorage.removeItem('motris3_session');
+} catch { }
 
 // Éléments DOM
 const gameCanvas = document.getElementById('gameCanvas');
@@ -31,6 +38,8 @@ const scoreVal = document.getElementById('scoreVal');
 const totalScoreVal = document.getElementById('totalScoreVal');
 const goalFill = document.getElementById('goalFill');
 const goalScoreText = document.getElementById('goalScoreText');
+const themeChip = document.getElementById('themeChip');
+const chainChip = document.getElementById('chainChip');
 const minLenChip = document.getElementById('minLenChip');
 const subGoalChip = document.getElementById('subGoalChip');
 const feverFill = document.getElementById('feverFill');
@@ -146,6 +155,8 @@ function serializeGrid(grid) {
     letter: cell.letter || '',
     mult: cell.mult || 1,
     power: cell.power || null,
+    flame: Boolean(cell.flame),
+    extraMove: Boolean(cell.extraMove),
     ice: cell.ice || 0,
     stone: Boolean(cell.stone),
     timer: cell.timer || 0
@@ -156,6 +167,8 @@ function hydrateGrid(savedGrid, scale = 1) {
   return savedGrid.map((row, r) => row.map(cell => (cell ? createCell(r, cell.letter || '', {
     mult: cell.mult || 1,
     power: cell.power || null,
+    flame: Boolean(cell.flame),
+    extraMove: Boolean(cell.extraMove),
     ice: cell.ice || 0,
     stone: Boolean(cell.stone),
     timer: cell.timer || 0,
@@ -327,6 +340,8 @@ function createCell(r, letter, opts = {}) {
     letter,
     mult: opts.mult || 1,
     power: opts.power || null,
+    flame: Boolean(opts.flame),
+    extraMove: Boolean(opts.extraMove),
     ice: opts.ice || 0,
     stone: Boolean(opts.stone),
     timer: opts.timer || 0,
@@ -381,7 +396,7 @@ function buildLevelGrid(cfg) {
     const [r, c] = coords[idx];
     grid[r][c].mult = Math.random() < 0.28 ? 3 : 2;
   }
-  // 5. Bombes et éclairs initiaux
+  // 5. Bonus initiaux (💣, ⚡, 🌈, 🔥, ⏰+1)
   for (let i = 0; i < (cfg.preBombs || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].power = 'bomb';
@@ -389,6 +404,18 @@ function buildLevelGrid(cfg) {
   for (let i = 0; i < (cfg.preLightnings || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].power = 'lightning';
+  }
+  for (let i = 0; i < (cfg.prePrisms || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].power = 'prism';
+  }
+  for (let i = 0; i < (cfg.preFlames || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    if (grid[r][c].ice === 0) grid[r][c].flame = true;
+  }
+  for (let i = 0; i < (cfg.preExtraMoves || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].extraMove = true;
   }
 
   return grid;
@@ -459,10 +486,12 @@ function shuffleGridLetters(silent = false) {
 
 // --- Démarrage de niveau ---
 function getLevelChips(cfg) {
-  const chips = [
+  const chips = [];
+  if (cfg.themeBadge) chips.push(cfg.themeBadge);
+  chips.push(
     `🎯 ${cfg.targetScore.toLocaleString('fr-FR')} pts`,
     `⚡ ${cfg.moves} coups`
-  ];
+  );
   if (cfg.goalType === 'ice') chips.push(`❄️ ${cfg.goalCount} glaces`);
   else if (cfg.goalType === 'long4') chips.push(`📝 ${cfg.goalCount} mots 4+`);
   else if (cfg.goalType === 'long5') chips.push(`📝 ${cfg.goalCount} mots 5+`);
@@ -589,6 +618,28 @@ function updateHUD() {
     }
   });
 
+  // Badge thème & chaîne stratégique
+  if (themeChip) {
+    if (cfg.themeBadge) {
+      themeChip.style.display = 'inline-flex';
+      themeChip.textContent = cfg.themeBadge;
+      themeChip.style.borderColor = cfg.themeColor || '#00f5ff';
+      themeChip.title = cfg.themeDesc || '';
+    } else {
+      themeChip.style.display = 'none';
+    }
+  }
+
+  const curChainMult = getChainMultiplier(state.combo);
+  if (chainChip) {
+    if (curChainMult > 1) {
+      chainChip.style.display = 'inline-flex';
+      chainChip.textContent = `⚡×${curChainMult}`;
+    } else {
+      chainChip.style.display = 'none';
+    }
+  }
+
   // Badge longueur min si >= 4
   const minLen = cfg.minWordLen || 3;
   if (minLenChip) {
@@ -707,7 +758,9 @@ function updateLivePill(invalidShake = false) {
 
   if (valid) {
     const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
-    const { points } = scoreTrace(cells, state.feverActive, state.combo + (word.length >= 4 ? 1 : 0));
+    const isTact = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
+    const previewChain = isTact ? getChainMultiplier(Math.min(5, state.combo + 1)) : 1;
+    const { points } = scoreTrace(cells, state.feverActive, previewChain);
     const powerTag = word.length >= 7 ? ' 🌈' : word.length === 6 ? ' ⚡' : word.length === 5 ? ' 💣' : '';
     liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
   } else {
@@ -910,10 +963,10 @@ function handleTraceRelease() {
     if (state.tracePath.length >= 2) {
       sound.invalid();
       updateLivePill(true);
-      if (state.tracePath.length >= minLen && state.combo > 1) {
+      if (state.tracePath.length >= minLen && state.combo > 0) {
         const [lr, lc] = state.tracePath[state.tracePath.length - 1];
-        state.combo = 1;
-        renderer.spawnPopup('💔 SÉRIE PERDUE !', lr, lc, '#ff2a55', 1.08);
+        state.combo = 0;
+        renderer.spawnPopup('💔 CHAÎNE PERDUE', lr, lc, '#ff2a55', 0.95);
         saveActiveSession();
       }
     } else {
@@ -1011,18 +1064,23 @@ function submitValidWord(word, path) {
   state.traceValid = false;
   state.movesLeft = Math.max(0, state.movesLeft - 1);
 
-  // Combo & compteurs mots longs
-  if (word.length >= 4) {
-    state.combo++;
-    state.long4Count++;
+  const minLen = state.levelCfg?.minWordLen || 3;
+  const cells = path.map(([r, c]) => state.grid[r][c]);
+  const hasSpecialInTrace = cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
+  const isTacticalMove = word.length >= minLen + 1 || hasSpecialInTrace;
+
+  // Chaîne stratégique plafonnée (×1 -> ×1.25 -> ×1.5 -> ×2 -> ×2.5 -> ×3 MAX) & compteurs mots longs
+  if (isTacticalMove) {
+    state.combo = Math.min(5, state.combo + 1);
   } else {
-    state.combo = 1;
+    state.combo = 0;
   }
+  if (word.length >= 4) state.long4Count++;
   if (word.length >= 5) state.long5Count++;
 
   // Score
-  const cells = path.map(([r, c]) => state.grid[r][c]);
-  const { points, tileMult } = scoreTrace(cells, state.feverActive, state.combo);
+  const chainMult = getChainMultiplier(state.combo);
+  const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult);
   state.score += points;
 
   if (points > state.bestWordPts) {
@@ -1038,36 +1096,53 @@ function submitValidWord(word, path) {
       state.fever = 0;
       boardFrame.classList.remove('fever-active');
     }
-  } else if (word.length >= 4) {
-    const gain = word.length >= 6 ? 55 : word.length === 5 ? 42 : 30;
+  } else {
+    const gain = word.length >= 6 ? 50 : word.length === 5 ? 38 : isTacticalMove ? 26 : 14;
     state.fever = Math.min(100, state.fever + gain);
     if (state.fever >= 100) {
       state.feverActive = true;
       state.feverMovesLeft = 3;
       boardFrame.classList.add('fever-active');
       sound.fever();
-      renderer.spawnPopup('🔥 FIÈVRE ×2 !', 1.8, 2.5, '#ff2aff', 1.3);
+      renderer.spawnPopup('🔥 FIÈVRE ×2 !', 1.6, 2.5, '#ff2aff', 1.15);
     }
   }
 
-  // Réaction en chaîne des bonus (💣, ⚡, 🌈)
+  // Réaction en chaîne des bonus (💣, ⚡, 🌈, 🔥, ⏰)
   const clearingSet = new Set(path.map(([r, c]) => `${r},${c}`));
   const queue = [...clearingSet];
   const triggeredPowers = new Set();
+  const bonusScoreMult = state.levelCfg?.bonusScoreMult || 1;
   let bonusPoints = 0;
   let hasBomb = false;
   let hasLaser = false;
+  let extraMovesEarned = 0;
+  let flamesTriggered = 0;
+  const [lastR, lastC] = path[path.length - 1];
+  const prismTargetLetter = state.grid[lastR]?.[lastC]?.letter || '';
 
   while (queue.length > 0) {
     const key = queue.pop();
     const [r, c] = key.split(',').map(Number);
     const cell = state.grid[r][c];
-    if (!cell || !cell.power || triggeredPowers.has(key)) continue;
+    if (!cell || triggeredPowers.has(key)) continue;
+
+    if (cell.extraMove) {
+      triggeredPowers.add(key);
+      extraMovesEarned++;
+      bonusPoints += Math.round(250 * bonusScoreMult);
+    }
+    if (cell.flame) {
+      triggeredPowers.add(key);
+      flamesTriggered++;
+      bonusPoints += Math.round(300 * bonusScoreMult);
+    }
+    if (!cell.power) continue;
 
     triggeredPowers.add(key);
     if (cell.power === 'bomb') {
       hasBomb = true;
-      bonusPoints += 600;
+      bonusPoints += Math.round(500 * bonusScoreMult);
       renderer.spawnShockwave(r, c, '#ff2a55');
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
@@ -1084,27 +1159,41 @@ function submitValidWord(word, path) {
       }
     } else if (cell.power === 'lightning') {
       hasLaser = true;
-      bonusPoints += 800;
-      renderer.spawnLaser(r, c, true, false, '#00f5ff');
-      for (let col = 0; col < GRID_SIZE; col++) {
-        const nk = `${r},${col}`;
-        if (state.grid[r][col] && !clearingSet.has(nk)) {
-          clearingSet.add(nk);
-          queue.push(nk);
-        }
-      }
-    } else if (cell.power === 'supernova') {
-      hasLaser = true;
-      bonusPoints += 1400;
-      renderer.spawnLaser(r, c, true, true, '#ff2aff');
+      bonusPoints += Math.round(900 * bonusScoreMult);
+      renderer.spawnLaser(r, c, true, true, '#00f5ff');
       for (let i = 0; i < GRID_SIZE; i++) {
         const rk = `${r},${i}`;
         const ck = `${i},${c}`;
         if (state.grid[r][i] && !clearingSet.has(rk)) { clearingSet.add(rk); queue.push(rk); }
         if (state.grid[i][c] && !clearingSet.has(ck)) { clearingSet.add(ck); queue.push(ck); }
       }
+    } else if (cell.power === 'prism' || cell.power === 'supernova') {
+      hasLaser = true;
+      bonusPoints += Math.round(1500 * bonusScoreMult);
+      renderer.spawnShockwave(r, c, '#ff2aff');
+      renderer.spawnLaser(r, c, true, true, '#ff2aff');
+      const targetLet = prismTargetLetter || cell.letter;
+      for (let gr = 0; gr < GRID_SIZE; gr++) {
+        for (let gc = 0; gc < GRID_SIZE; gc++) {
+          const gCell = state.grid[gr][gc];
+          const isMatch = gCell && targetLet && gCell.letter === targetLet;
+          const isCrossNeighbor = Math.abs(gr - r) + Math.abs(gc - c) <= 1;
+          if (gCell && (isMatch || isCrossNeighbor)) {
+            const gk = `${gr},${gc}`;
+            if (!clearingSet.has(gk)) {
+              clearingSet.add(gk);
+              queue.push(gk);
+            }
+          }
+        }
+      }
     }
   }
+
+  if (extraMovesEarned > 0) {
+    state.movesLeft += extraMovesEarned;
+  }
+  state.flamesToMelt = flamesTriggered;
 
   // Briser les tuiles Pierre 🪨 adjacentes aux lettres du mot ou aux explosions
   const stoneTargets = [];
@@ -1129,15 +1218,15 @@ function submitValidWord(word, path) {
   let forgedCell = null;
   if (word.length >= 5) {
     const [lr, lc] = path[path.length - 1];
-    const power = word.length >= 7 ? 'supernova' : word.length === 6 ? 'lightning' : 'bomb';
+    const power = word.length >= 7 ? 'prism' : word.length === 6 ? 'lightning' : 'bomb';
     forgedCell = { r: lr, c: lc, power };
   }
 
-  // Sons & Popups
-  sound.wordClear(state.combo, word.length >= 5);
+  // Sons & Popups (compacts, vifs et espacés sans chevauchement)
+  sound.wordClear(Math.max(1, state.combo), word.length >= 5);
   if (hasBomb) sound.bomb();
   if (hasLaser) sound.lightning();
-  renderer.triggerShake(hasBomb || hasLaser ? 11 : word.length >= 5 ? 8 : 4);
+  renderer.triggerShake(hasBomb || hasLaser ? 9 : word.length >= 5 ? 6 : 3);
 
   const [midR, midC] = path[Math.floor(path.length / 2)];
   renderer.spawnPopup(
@@ -1145,19 +1234,21 @@ function submitValidWord(word, path) {
     midR,
     midC,
     tileMult > 1 ? '#ff2aff' : '#00ff88',
-    word.length >= 5 ? 1.2 : 1.05
+    word.length >= 5 ? 1.1 : 1.0
   );
-  if (state.combo > 1) {
-    const pctBonus = (state.combo - 1) * 25;
-    renderer.spawnPopup(`⚡ SÉRIE ${state.combo} (+${pctBonus}%)`, midR - 0.85, midC, '#ffea00', 1.12);
+  if (chainMult > 1) {
+    renderer.spawnPopup(`⚡ CHAÎNE ×${chainMult}`, Math.max(0.5, midR - 0.9), midC, '#ffea00', 0.96);
+  }
+  if (extraMovesEarned > 0) {
+    renderer.spawnPopup(`⏰ +${extraMovesEarned} COUP`, Math.max(0.5, midR - 1.4), Math.min(5, midC + 1), '#00ff88', 0.98);
   }
   if (forgedCell) {
-    const forgedLabel = forgedCell.power === 'supernova'
-      ? '🌈 SUPERNOVA FORGÉE !'
+    const forgedLabel = forgedCell.power === 'prism'
+      ? '🌈 PRISME FORGÉ'
       : forgedCell.power === 'lightning'
-        ? '⚡ ÉCLAIR FORGÉ !'
-        : '💣 BOMBE FORGÉE !';
-    renderer.spawnPopup(forgedLabel, forgedCell.r - 0.6, forgedCell.c, '#00f5ff', 1.1);
+        ? '⚡ ÉCLAIR FORGÉ'
+        : '💣 BOMBE FORGÉE';
+    renderer.spawnPopup(forgedLabel, forgedCell.r, forgedCell.c, '#00f5ff', 0.95);
   }
 
   state.phase = 'CLEARING';
@@ -1196,8 +1287,14 @@ function finishClearing() {
 
     if ((cell.timer || 0) > 0) {
       defusedTimer++;
-      state.score += 1000;
-      renderer.spawnPopup('⏱️ DÉSAMORCÉ +1 000 !', r, c, '#00ff88', 1.1);
+      const timerBonus = state.levelCfg?.timerBonusMove ? 600 : 1000;
+      state.score += timerBonus;
+      if (state.levelCfg?.timerBonusMove) {
+        state.movesLeft++;
+        renderer.spawnPopup('⏱️ DÉSAMORCÉ +1 COUP', r, c, '#00ff88', 0.96);
+      } else {
+        renderer.spawnPopup('⏱️ DÉSAMORCÉ +1 000', r, c, '#00ff88', 0.96);
+      }
     }
 
     if ((cell.ice || 0) >= 2) {
@@ -1234,13 +1331,46 @@ function finishClearing() {
   if (brokeIce) sound.iceBreak();
   if (brokeStone) sound.stoneBreak();
   if (defusedTimer > 0 && state.validatedWords[0]) {
-    state.validatedWords[0].pts += defusedTimer * 1000;
+    const perTimerPts = state.levelCfg?.timerBonusMove ? 600 : 1000;
+    state.validatedWords[0].pts += defusedTimer * perTimerPts;
+  }
+
+  // Tuiles Brasier 🔥 : font fondre jusqu'à 2 glaces par brasier déclenché
+  if ((state.flamesToMelt || 0) > 0) {
+    const frozenCoords = [];
+    for (let gr = 0; gr < GRID_SIZE; gr++) {
+      for (let gc = 0; gc < GRID_SIZE; gc++) {
+        const gCell = state.grid[gr][gc];
+        if (gCell && (gCell.ice || 0) > 0) frozenCoords.push([gr, gc]);
+      }
+    }
+    for (let i = frozenCoords.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [frozenCoords[i], frozenCoords[j]] = [frozenCoords[j], frozenCoords[i]];
+    }
+    const maxMelt = Math.min(frozenCoords.length, state.flamesToMelt * 2);
+    for (let m = 0; m < maxMelt; m++) {
+      const [fr, fc] = frozenCoords[m];
+      const fCell = state.grid[fr][fc];
+      if (!fCell || fCell.ice <= 0) continue;
+      fCell.ice--;
+      fCell.scale = 0.72;
+      if (fCell.ice === 0) state.iceBroken++;
+      renderer.spawnIceParticles(fr, fc, 10);
+    }
+    if (maxMelt > 0) {
+      sound.iceBreak();
+      renderer.spawnPopup(`🔥 ${maxMelt} GLACE${maxMelt > 1 ? 'S' : ''} FONDUE${maxMelt > 1 ? 'S' : ''}`, 1.8, 2.5, '#ff8a00', 0.98);
+    }
+    state.flamesToMelt = 0;
   }
 
   state.clearingSet = null;
   state.forgedCell = null;
 
-  // Gravité par colonne + remplissage fluide par le haut
+  // Gravité par colonne + remplissage fluide par le haut (avec cadeaux contextuels légers)
+  const theme = state.levelCfg?.theme;
+  const iceLeft = countRemainingIce();
   for (let c = 0; c < GRID_SIZE; c++) {
     let writeR = GRID_SIZE - 1;
     for (let r = GRID_SIZE - 1; r >= 0; r--) {
@@ -1255,9 +1385,13 @@ function finishClearing() {
     let spawnIdx = 0;
     for (let r = writeR; r >= 0; r--) {
       spawnIdx++;
-      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
-        startY: -0.9 - spawnIdx * 0.95
-      });
+      const spawnOpts = { startY: -0.9 - spawnIdx * 0.95 };
+      if (iceLeft > 0 && Math.random() < (theme === 'ice' ? 0.05 : 0.025)) {
+        spawnOpts.flame = true;
+      } else if ((theme === 'rush' || state.movesLeft <= 5) && Math.random() < 0.032) {
+        spawnOpts.extraMove = true;
+      }
+      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), spawnOpts);
     }
   }
 
@@ -1279,11 +1413,11 @@ function finishClearing() {
   if (explodedTimers.length > 0) {
     sound.bomb();
     renderer.triggerShake(13);
-    if (state.combo > 1) state.combo = 1;
+    if (state.combo > 0) state.combo = 0;
     for (const [tr, tc] of explodedTimers) {
       state.movesLeft = Math.max(0, state.movesLeft - 2);
       renderer.spawnShockwave(tr, tc, '#ff2a55');
-      renderer.spawnPopup('💥 -2 COUPS !', tr, tc, '#ff2a55', 1.25);
+      renderer.spawnPopup('💥 -2 COUPS', tr, tc, '#ff2a55', 1.02);
 
       // Geler jusqu'à 2 voisines non-pierre
       const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]];
@@ -1446,9 +1580,11 @@ hintBtn.addEventListener('click', () => {
       ? '💡💣'
       : hint.viaPower === 'lightning'
         ? '💡⚡'
-        : hint.viaPower === 'supernova'
-          ? '💡🌈'
-          : (hint.hitsIce ? '💡❄️' : '💡');
+        : hint.viaPower === 'flame'
+          ? '💡🔥'
+          : (hint.viaPower === 'prism' || hint.viaPower === 'supernova')
+            ? '💡🌈'
+            : (hint.hitsIce ? '💡❄️' : '💡');
 
     state.hintPath = hint.path;
     state.hintWord = hint.word;
