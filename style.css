@@ -592,6 +592,9 @@ body {
   font-family: inherit;
   font-size: 1rem;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: transform 0.12s ease, opacity 0.15s ease;
 }
@@ -1361,37 +1364,41 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Smartphones (compact mais lisible) */
+/* Smartphones (compact mais lisible, boutons du bas toujours visibles même avec barre navigateur) */
 @media (max-width: 520px) {
   .app-shell {
-    padding: 5px 6px;
+    padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 3px;
+  }
+
+  .top-bar {
     gap: 4px;
   }
 
   .brand-logo {
-    font-size: 1.15rem;
+    font-size: 1.12rem;
   }
 
   .brand-badge {
-    font-size: 0.76rem;
-    padding: 3px 8px;
+    font-size: 0.74rem;
+    padding: 2px 7px;
   }
 
   .hud-pills {
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-pill {
-    padding: 2px 6px;
+    padding: 2px 5px;
     min-width: 0;
   }
 
   .hud-label {
-    font-size: 0.58rem;
+    font-size: 0.56rem;
   }
 
   .hud-value {
-    font-size: 1rem;
+    font-size: 0.96rem;
   }
 
   .header-actions {
@@ -1399,43 +1406,43 @@ body {
   }
 
   .icon-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 1.05rem;
+    width: 32px;
+    height: 32px;
+    font-size: 1rem;
   }
 
   .help-icon-btn {
-    font-size: 1.18rem;
+    font-size: 1.14rem;
   }
 
   .goal-bar {
-    padding: 5px 8px;
-    gap: 5px 7px;
+    padding: 4px 7px;
+    gap: 3px 6px;
   }
 
   .goal-progress-wrap {
-    flex: 1 1 160px;
-    gap: 6px;
+    flex: 1 1 150px;
+    gap: 5px;
   }
 
   .goal-track {
-    height: 12px;
+    height: 11px;
   }
 
   .star-mark {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
   }
 
   .goal-score-text {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
   }
 
   .sub-goal-chip,
   .minlen-chip,
   .theme-chip,
   .chain-chip {
-    font-size: 0.76rem;
-    padding: 2px 7px;
+    font-size: 0.72rem;
+    padding: 1px 6px;
   }
 
   .fever-label {
@@ -1443,80 +1450,106 @@ body {
   }
 
   .fever-pill>span:first-child {
-    font-size: 1.05rem;
+    font-size: 1rem;
   }
 
   .fever-track {
-    width: 38px;
-    height: 8px;
+    width: 34px;
+    height: 7px;
   }
 
   .fever-text {
-    font-size: 0.78rem;
+    font-size: 0.75rem;
   }
 
   .play-column {
-    --board-size: min(100%, calc(100dvh - 258px));
-    gap: 4px;
+    --board-size: min(100%, calc(100dvh - 304px));
+    gap: 3px;
   }
 
   .words-bar {
-    min-height: 32px;
-    padding: 4px 8px;
+    min-height: 29px;
+    padding: 3px 7px;
   }
 
   .mword-chip {
-    font-size: 0.8rem;
-    padding: 3px 9px;
+    font-size: 0.76rem;
+    padding: 2px 8px;
   }
 
   .mword-empty {
-    font-size: 0.78rem;
+    font-size: 0.75rem;
   }
 
   .live-word-pill {
-    min-height: 34px;
-    padding: 4px 10px;
+    min-height: 30px;
+    padding: 3px 9px;
   }
 
   .live-word {
-    font-size: 1.1rem;
+    font-size: 1.04rem;
   }
 
   .live-pts {
-    font-size: 0.94rem;
+    font-size: 0.88rem;
   }
 
   .live-hint {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
   }
 
   .live-hint-word {
-    font-size: 0.9rem;
+    font-size: 0.86rem;
   }
 
   .live-hint-word strong {
-    font-size: 1.02rem;
+    font-size: 0.98rem;
   }
 
   .board-frame {
     padding: 4px;
-    border-radius: 16px;
+    border-radius: 15px;
   }
 
   #gameCanvas {
-    border-radius: 12px;
+    border-radius: 11px;
+  }
+
+  .tools-stack {
+    gap: 4px;
+  }
+
+  .tools-bar {
+    gap: 5px;
   }
 
   .tool-btn {
-    padding: 8px 7px;
-    font-size: 0.84rem;
+    padding: 7px 4px;
+    font-size: 0.77rem;
+    border-radius: 10px;
   }
 
   .secondary-tools .tool-btn {
-    padding: 7px 6px;
-    font-size: 0.78rem;
+    padding: 6px 5px;
+    font-size: 0.74rem;
   }
+}
+
+@media (max-width: 520px) and (max-height: 670px) {
+  .play-column {
+    --board-size: min(100%, calc(100dvh - 284px));
+  }
+
+  .tool-btn {
+    padding: 6px 4px;
+    font-size: 0.74rem;
+  }
+
+  .secondary-tools .tool-btn {
+    padding: 5px 5px;
+    font-size: 0.72rem;
+  }
+}
 
   .total-banner {
     padding: 5px 10px;
