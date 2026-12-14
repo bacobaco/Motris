@@ -1,4 +1,4 @@
-import { getLevelConfig } from './levels.js?v=54';
+import { getLevelConfig } from './levels.js?v=56';
 import {
   isValidWord,
   pickFrenchLetter,
@@ -7,26 +7,28 @@ import {
   findLongestWordInfo,
   getChainMultiplier,
   RARE_LETTERS
-} from './words.js?v=54';
-import { Renderer } from './renderer.js?v=54';
-import { sound } from './audio.js?v=54';
-import { fetchDefinition } from './definitions.js?v=54';
+} from './words.js?v=56';
+import { Renderer } from './renderer.js?v=56';
+import { sound } from './audio.js?v=56';
+import { fetchDefinition } from './definitions.js?v=56';
 import {
   getPlayerProfile,
   fetchTop10,
   submitPlayerScore
-} from './leaderboard.js?v=54';
+} from './leaderboard.js?v=56';
 
 const GRID_SIZE = 6;
 const CLEAR_DURATION = 230;
 const HINT_DURATION_MS = 7500;
-const STORAGE_KEY = 'motris4_progress';
-const SESSION_STORAGE_KEY = 'motris4_session';
+const STORAGE_KEY = 'motris5_progress';
+const SESSION_STORAGE_KEY = 'motris5_session';
 
-// Nettoyage unique des anciennes sauvegardes v3 lors de la refonte Motris 4.0
+// Nettoyage unique des anciennes sauvegardes v3/v4 lors du passage à Motris 5.0
 try {
   localStorage.removeItem('motris3_progress');
   localStorage.removeItem('motris3_session');
+  localStorage.removeItem('motris4_progress');
+  localStorage.removeItem('motris4_session');
 } catch { }
 
 // Éléments DOM
@@ -147,7 +149,8 @@ function getLiveTotalScore() {
 
 function computeLevelStars(score, movesLeft, cfg) {
   const byScore = score >= cfg.star3 ? 3 : score >= cfg.star2 ? 2 : 1;
-  const byMoves = movesLeft >= 5 ? 3 : movesLeft >= 3 ? 2 : 1;
+  const move3Req = Math.max(4, Math.ceil((cfg.moves || 10) * 0.4));
+  const byMoves = movesLeft >= move3Req ? 3 : movesLeft >= 2 ? 2 : 1;
   return Math.max(byScore, byMoves);
 }
 
@@ -158,6 +161,7 @@ function serializeGrid(grid) {
     power: cell.power || null,
     flame: Boolean(cell.flame),
     extraMove: Boolean(cell.extraMove),
+    locked: Boolean(cell.locked),
     ice: cell.ice || 0,
     stone: Boolean(cell.stone),
     timer: cell.timer || 0
@@ -170,6 +174,7 @@ function hydrateGrid(savedGrid, scale = 1) {
     power: cell.power || null,
     flame: Boolean(cell.flame),
     extraMove: Boolean(cell.extraMove),
+    locked: Boolean(cell.locked),
     ice: cell.ice || 0,
     stone: Boolean(cell.stone),
     timer: cell.timer || 0,
@@ -345,6 +350,7 @@ function createCell(r, letter, opts = {}) {
     power: opts.power || null,
     flame: Boolean(opts.flame),
     extraMove: Boolean(opts.extraMove),
+    locked: Boolean(opts.locked),
     ice: opts.ice || 0,
     stone: Boolean(opts.stone),
     timer: opts.timer || 0,
@@ -389,15 +395,22 @@ function buildLevelGrid(cfg) {
       grid[r][c].letter = pickIceFriendlyLetter();
     }
   }
-  // 3. Tuiles Compte à rebours ⏳
+  // 3. Tuiles Compte à rebours ⏳ & Verrous 🔒
   for (let i = 0; i < (cfg.timerCount || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
     grid[r][c].timer = cfg.timerStart || 5;
   }
-  // 4. Multiplicateurs ×2 / ×3
+  for (let i = 0; i < (cfg.lockedCount || 0) && idx < coords.length; i++, idx++) {
+    const [r, c] = coords[idx];
+    grid[r][c].locked = true;
+    if (RARE_LETTERS.has(grid[r][c].letter)) {
+      grid[r][c].letter = pickIceFriendlyLetter();
+    }
+  }
+  // 4. Multiplicateurs ×2 / ×3 (×3 plus rare)
   for (let i = 0; i < (cfg.multCount || 0) && idx < coords.length; i++, idx++) {
     const [r, c] = coords[idx];
-    grid[r][c].mult = Math.random() < 0.28 ? 3 : 2;
+    grid[r][c].mult = Math.random() < 0.16 ? 3 : 2;
   }
   // 5. Bonus initiaux (💣, ⚡, 🌈, 🔥, ⏰+1)
   for (let i = 0; i < (cfg.preBombs || 0) && idx < coords.length; i++, idx++) {
@@ -517,7 +530,8 @@ function getLevelChips(cfg) {
   else if (cfg.goalType === 'long4') chips.push(`📝 ${cfg.goalCount} mots 4+`);
   else if (cfg.goalType === 'long5') chips.push(`📝 ${cfg.goalCount} mots 5+`);
   if ((cfg.stoneCount || 0) > 0) chips.push(`🪨 ${cfg.stoneCount} rochers`);
-  if ((cfg.timerCount || 0) > 0) chips.push('⏳ Compte à rebours');
+  if ((cfg.lockedCount || 0) > 0) chips.push(`🔒 ${cfg.lockedCount} verrous`);
+  if ((cfg.timerCount || 0) > 0) chips.push(`⏳ Bombes (${cfg.timerStart || 4} coups)`);
   if ((cfg.minWordLen || 3) >= 4) chips.push(`📏 ${cfg.minWordLen}+ lettres min.`);
   return chips;
 }
@@ -552,8 +566,8 @@ function startLevel(levelNum) {
   state.iceTotal = cfg.iceCount || 0;
   state.iceBroken = 0;
 
-  state.shufflesLeft = 2;
-  state.hintsLeft = 2;
+  state.shufflesLeft = Number.isFinite(cfg.shuffles) ? cfg.shuffles : 2;
+  state.hintsLeft = Number.isFinite(cfg.hints) ? cfg.hints : 2;
   state.bestWord = '';
   state.bestWordPts = 0;
   state.validatedWords = [];
@@ -690,10 +704,10 @@ function updateHUD() {
     subGoalChip.style.display = 'none';
   }
 
-  // Fièvre Fluo
-  const fPct = state.feverActive ? Math.round((state.feverMovesLeft / 3) * 100) : Math.min(100, Math.round(state.fever));
+  // Fièvre Fluo (2 coups en ×1.5)
+  const fPct = state.feverActive ? Math.round((state.feverMovesLeft / 2) * 100) : Math.min(100, Math.round(state.fever));
   feverFill.style.width = `${fPct}%`;
-  feverText.textContent = state.feverActive ? `×2 (${state.feverMovesLeft})` : `${fPct}%`;
+  feverText.textContent = state.feverActive ? `×1.5 (${state.feverMovesLeft})` : `${fPct}%`;
 
   // Boutons outils
   shuffleBtn.textContent = `🔀 Mélanger (${state.shufflesLeft})`;
@@ -770,7 +784,11 @@ function updateLivePill(invalidShake = false) {
   }
 
   const word = getTracedWord();
-  const valid = isValidWord(word, minLen);
+  const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
+  const lockMinLen = Math.max(minLen + 1, 4);
+  const hasLocked = cells.some(c => Boolean(c?.locked));
+  const dictValid = isValidWord(word, minLen);
+  const valid = dictValid && (!hasLocked || word.length >= lockMinLen);
   state.traceValid = valid;
   liveWordPill.classList.remove('hint-active', 'record');
   liveWordPill.classList.add('active');
@@ -778,16 +796,24 @@ function updateLivePill(invalidShake = false) {
   wordStrip?.classList.add('show-live');
 
   if (valid) {
-    const cells = state.tracePath.map(([r, c]) => state.grid[r][c]);
     const isRecord = isRecordWord(word);
-    const isTact = isRecord || word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
-    const nextStep = isRecord ? Math.min(5, state.combo + 2) : Math.min(5, state.combo + 1);
-    const previewChain = isTact ? getChainMultiplier(nextStep) : 1;
-    const { points } = scoreTrace(cells, state.feverActive, previewChain, isRecord ? 2 : 1);
+    const isChainUp = isRecord || word.length >= minLen + 2 || cells.some(c => Boolean(c.locked || (c.timer || 0) > 0));
+    const isChainHold = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
+    const nextStep = isRecord
+      ? Math.min(5, state.combo + 2)
+      : isChainUp
+        ? Math.min(5, state.combo + 1)
+        : isChainHold
+          ? state.combo
+          : 0;
+    const previewChain = getChainMultiplier(nextStep);
+    const { points } = scoreTrace(cells, state.feverActive, previewChain, isRecord ? 1.75 : 1);
     const powerTag = word.length >= 7 ? ' 🌈' : word.length === 6 ? ' ⚡' : word.length === 5 ? ' 💣' : '';
-    const recordTag = isRecord ? ' 👑×2' : '';
+    const recordTag = isRecord ? ' 👑×1.75' : '';
     liveWordPill.classList.toggle('record', isRecord);
     liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}${recordTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
+  } else if (dictValid && hasLocked) {
+    liveWordPill.innerHTML = `<span class="live-word">${word}</span> <span class="live-lock">🔒 ${lockMinLen}+ let.</span>`;
   } else {
     liveWordPill.innerHTML = `<span class="live-word">${word}</span>`;
   }
@@ -984,7 +1010,10 @@ function handleTraceRelease() {
 
   const word = getTracedWord();
   const minLen = state.levelCfg?.minWordLen || 3;
-  if (!isValidWord(word, minLen)) {
+  const traceCells = state.tracePath.map(([r, c]) => state.grid[r]?.[c]);
+  const lockMinLen = Math.max(minLen + 1, 4);
+  const lockedShort = traceCells.some(c => Boolean(c?.locked)) && word.length < lockMinLen;
+  if (!isValidWord(word, minLen) || lockedShort) {
     if (state.tracePath.length >= 2) {
       sound.invalid();
       updateLivePill(true);
@@ -1087,23 +1116,23 @@ function submitValidWord(word, path) {
   const minLen = state.levelCfg?.minWordLen || 3;
   const cells = path.map(([r, c]) => state.grid[r][c]);
   const isRecord = isRecordWord(word);
-  const hasSpecialInTrace = cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
-  const isTacticalMove = isRecord || word.length >= minLen + 1 || hasSpecialInTrace;
+  const isChainUp = isRecord || word.length >= minLen + 2 || cells.some(c => Boolean(c.locked || (c.timer || 0) > 0));
+  const isChainHold = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
 
-  // Chaîne stratégique plafonnée (×1 -> ×1.25 -> ×1.5 -> ×2 -> ×2.5 -> ×3 MAX) & compteurs mots longs
+  // Chaîne tactique plafonnée à ×2.5 : monte sur 5+/🔒/⏳/👑, se maintient sur min+1/bonus, casse sur mot minimal simple
   if (isRecord) {
     state.combo = Math.min(5, state.combo + 2);
-  } else if (isTacticalMove) {
+  } else if (isChainUp) {
     state.combo = Math.min(5, state.combo + 1);
-  } else {
+  } else if (!isChainHold) {
     state.combo = 0;
   }
   if (word.length >= 4) state.long4Count++;
   if (word.length >= 5) state.long5Count++;
 
-  // Score (avec ×2 supplémentaire si c'est le mot le plus long du plateau)
+  // Score (avec ×1.75 supplémentaire si c'est le mot le plus long du plateau)
   const chainMult = getChainMultiplier(state.combo);
-  const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult, isRecord ? 2 : 1);
+  const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult, isRecord ? 1.75 : 1);
   state.score += points;
 
   if (points > state.bestWordPts) {
@@ -1111,7 +1140,7 @@ function submitValidWord(word, path) {
     state.bestWord = word;
   }
 
-  // Gestion Fièvre Fluo
+  // Gestion Fièvre Fluo (charge uniquement sur 4+ lettres, active ×1.5 pendant 2 coups)
   if (state.feverActive) {
     state.feverMovesLeft--;
     if (state.feverMovesLeft <= 0) {
@@ -1120,18 +1149,20 @@ function submitValidWord(word, path) {
       boardFrame.classList.remove('fever-active');
     }
   } else {
-    const gain = word.length >= 6 ? 50 : word.length === 5 ? 38 : isTacticalMove ? 26 : 14;
-    state.fever = Math.min(100, state.fever + gain);
-    if (state.fever >= 100) {
-      state.feverActive = true;
-      state.feverMovesLeft = 3;
-      boardFrame.classList.add('fever-active');
-      sound.fever();
-      renderer.spawnPopup('🔥 FIÈVRE ×2 !', 1.6, 2.5, '#ff2aff', 1.15);
+    const gain = word.length >= 6 ? 40 : word.length === 5 ? 25 : word.length >= 4 ? 12 : 0;
+    if (gain > 0) {
+      state.fever = Math.min(100, state.fever + gain);
+      if (state.fever >= 100) {
+        state.feverActive = true;
+        state.feverMovesLeft = 2;
+        boardFrame.classList.add('fever-active');
+        sound.fever();
+        renderer.spawnPopup('🔥 FIÈVRE ×1.5 !', 1.6, 2.5, '#ff2aff', 1.08);
+      }
     }
   }
 
-  // Réaction en chaîne des bonus (💣, ⚡, 🌈, 🔥, ⏰)
+  // Réaction en chaîne des bonus (💣 croix +, ⚡ ligne+col, 🌈 prisme, 🔥, ⏰)
   const clearingSet = new Set(path.map(([r, c]) => `${r},${c}`));
   const queue = [...clearingSet];
   const triggeredPowers = new Set();
@@ -1150,6 +1181,9 @@ function submitValidWord(word, path) {
     const cell = state.grid[r][c];
     if (!cell || triggeredPowers.has(key)) continue;
 
+    if (cell.locked) {
+      bonusPoints += Math.round(200 * bonusScoreMult);
+    }
     if (cell.extraMove) {
       triggeredPowers.add(key);
       extraMovesEarned++;
@@ -1160,29 +1194,31 @@ function submitValidWord(word, path) {
       flamesTriggered++;
       bonusPoints += Math.round(300 * bonusScoreMult);
     }
-    if (!cell.power) continue;
+    if (!cell.power) {
+      triggeredPowers.add(key);
+      continue;
+    }
 
     triggeredPowers.add(key);
     if (cell.power === 'bomb') {
       hasBomb = true;
-      bonusPoints += Math.round(500 * bonusScoreMult);
+      bonusPoints += Math.round(400 * bonusScoreMult);
       renderer.spawnShockwave(r, c, '#ff2a55');
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && state.grid[nr][nc]) {
-            const nk = `${nr},${nc}`;
-            if (!clearingSet.has(nk)) {
-              clearingSet.add(nk);
-              queue.push(nk);
-            }
+      const crossDirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (const [dr, dc] of crossDirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && state.grid[nr][nc]) {
+          const nk = `${nr},${nc}`;
+          if (!clearingSet.has(nk)) {
+            clearingSet.add(nk);
+            queue.push(nk);
           }
         }
       }
     } else if (cell.power === 'lightning') {
       hasLaser = true;
-      bonusPoints += Math.round(900 * bonusScoreMult);
+      bonusPoints += Math.round(750 * bonusScoreMult);
       renderer.spawnLaser(r, c, true, true, '#00f5ff');
       for (let i = 0; i < GRID_SIZE; i++) {
         const rk = `${r},${i}`;
@@ -1192,7 +1228,7 @@ function submitValidWord(word, path) {
       }
     } else if (cell.power === 'prism' || cell.power === 'supernova') {
       hasLaser = true;
-      bonusPoints += Math.round(1500 * bonusScoreMult);
+      bonusPoints += Math.round(1200 * bonusScoreMult);
       renderer.spawnShockwave(r, c, '#ff2aff');
       renderer.spawnLaser(r, c, true, true, '#ff2aff');
       const targetLet = prismTargetLetter || cell.letter;
@@ -1265,7 +1301,7 @@ function submitValidWord(word, path) {
     isRecord ? 1.15 : (word.length >= 5 ? 1.1 : 1.0)
   );
   if (isRecord) {
-    renderer.spawnPopup('👑 MOT RECORD ×2 !', Math.max(0.5, midR - 1.3), midC, '#ff2aff', 1.08);
+    renderer.spawnPopup('👑 MOT RECORD ×1.75 !', Math.max(0.5, midR - 1.3), midC, '#ff2aff', 1.08);
   }
   if (chainMult > 1) {
     renderer.spawnPopup(`⚡ CHAÎNE ×${chainMult}`, Math.max(0.5, midR - 0.9), midC, '#ffea00', 0.96);
@@ -1417,9 +1453,9 @@ function finishClearing() {
     for (let r = writeR; r >= 0; r--) {
       spawnIdx++;
       const spawnOpts = { startY: -0.9 - spawnIdx * 0.95 };
-      if (iceLeft > 0 && Math.random() < (theme === 'ice' ? 0.05 : 0.025)) {
+      if (theme === 'ice' && iceLeft > 0 && Math.random() < 0.025) {
         spawnOpts.flame = true;
-      } else if ((theme === 'rush' || state.movesLeft <= 5) && Math.random() < 0.032) {
+      } else if (theme === 'rush' && Math.random() < 0.015) {
         spawnOpts.extraMove = true;
       }
       state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), spawnOpts);

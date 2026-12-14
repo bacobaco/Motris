@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=54';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=56';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -487,9 +487,9 @@ export class Renderer {
     ctx.fillStyle = iceLevel > 0 ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.32)';
     ctx.fill();
 
-    // Bordure néon
+    // Bordure néon (ou cadre verrou 🔒)
     this.drawRoundedRect(ctx, rx, ry, rw, rh, radius);
-    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : (hasTimer ? 3 : (iceLevel >= 2 ? 3.8 : iceLevel === 1 ? 3.2 : 1.6)));
+    ctx.lineWidth = selected ? 3 : (hinted ? 2.8 : (hasTimer ? 3 : (cell.locked ? 3 : (iceLevel >= 2 ? 3.8 : iceLevel === 1 ? 3.2 : 1.6))));
     ctx.strokeStyle = clearingProgress > 0
       ? '#ffffff'
       : selected
@@ -498,16 +498,25 @@ export class Renderer {
           ? '#ffea00'
           : hasTimer
             ? '#ff2a55'
-            : iceLevel > 0
-              ? '#ffffff'
-              : (cell.power === 'bomb'
-                ? '#ff2a55'
-                : cell.power === 'lightning'
-                  ? '#ffea00'
-                  : cell.power === 'supernova'
-                    ? '#ff2aff'
-                    : pal.border);
-    ctx.stroke();
+            : cell.locked
+              ? '#f59e0b'
+              : iceLevel > 0
+                ? '#ffffff'
+                : (cell.power === 'bomb'
+                  ? '#ff2a55'
+                  : cell.power === 'lightning'
+                    ? '#ffea00'
+                    : (cell.power === 'prism' || cell.power === 'supernova')
+                      ? '#ff2aff'
+                      : pal.border);
+    if (cell.locked && !selected && !clearingProgress) {
+      ctx.save();
+      ctx.setLineDash([5, 3]);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.stroke();
+    }
 
     // Facettes cristallines si la tuile est gelée
     if (iceLevel > 0) {
@@ -565,7 +574,7 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(cell.letter, cx, letterY);
 
-    // Badge points en bas à droite
+    // Badge points en bas à droite & Verrou 🔒 en bas à gauche
     const pts = LETTER_POINTS[cell.letter];
     if (pts && rw >= 36) {
       ctx.fillStyle = iceLevel > 0
@@ -575,6 +584,19 @@ export class Renderer {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
       ctx.fillText(String(pts), rx + rw - 5, ry + rh - 3);
+    }
+
+    if (cell.locked) {
+      ctx.fillStyle = '#0f172a';
+      this.drawRoundedRect(ctx, rx + 2, ry + rh - Math.max(15, rh * 0.27) - 2, Math.max(15, rw * 0.28), Math.max(15, rh * 0.27), 5);
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.stroke();
+      ctx.font = `${Math.max(9, Math.floor(rh * 0.19))}px Outfit, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔒', rx + 2 + Math.max(15, rw * 0.28) / 2, ry + rh - Math.max(15, rh * 0.27) / 2 - 1.5);
     }
 
     // Badge multiplicateur ×2 / ×3 (serré dans le coin haut-gauche)
@@ -679,10 +701,10 @@ export class Renderer {
         ctx.stroke();
       } else if (badgeKind === 'extraMove') {
         ctx.fillStyle = '#00ff88';
-        ctx.font = `900 ${Math.max(9, Math.floor(badgeSize * 0.46))}px Outfit, sans-serif`;
+        ctx.font = `900 ${Math.max(8, Math.floor(badgeSize * 0.42))}px Outfit, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('+1', bx, by + 0.5);
+        ctx.fillText('+1↺', bx, by + 0.5);
       } else {
         const icon = badgeKind === 'bomb'
           ? '💣'

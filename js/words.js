@@ -71,8 +71,8 @@ export function pickFrenchLetter(grid = null) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-// Calcul du score d'un tracé : base généreuse + points lettres + bonus tuiles + combo + fièvre
-export const CHAIN_MULTS = [1, 1.25, 1.5, 2, 2.5, 3];
+// Calcul du score d'un tracé : base équilibrée, multiplicateurs plafonnés et progression maîtrisée
+export const CHAIN_MULTS = [1, 1.2, 1.4, 1.7, 2.0, 2.5];
 
 export function getChainMultiplier(chainStep = 0) {
   const idx = Math.max(0, Math.min(CHAIN_MULTS.length - 1, Math.floor(chainStep)));
@@ -82,29 +82,29 @@ export function getChainMultiplier(chainStep = 0) {
 export function scoreTrace(cells, feverActive = false, chainMult = 1, extraMult = 1) {
   const len = cells.length;
   const baseByLen = {
-    3: 240,
-    4: 620,
-    5: 1350,
-    6: 2600,
-    7: 4500,
-    8: 7200
+    3: 180,
+    4: 480,
+    5: 1050,
+    6: 2100,
+    7: 3800,
+    8: 6200
   };
-  let base = baseByLen[Math.min(len, 8)] || (7200 + (len - 8) * 2600);
+  let base = baseByLen[Math.min(len, 8)] || (6200 + (len - 8) * 2200);
   let letterBonus = 0;
   let tileMult = 1;
   let hasRare = false;
 
   for (const cell of cells) {
-    letterBonus += (LETTER_POINTS[cell.letter] || 1) * 45;
+    letterBonus += (LETTER_POINTS[cell.letter] || 1) * 40;
     if (RARE_LETTERS.has(cell.letter)) hasRare = true;
-    if (cell.mult > 1) tileMult *= cell.mult;
+    if (cell.mult > 1) tileMult = Math.min(6, tileMult * cell.mult);
   }
 
   let total = base + letterBonus;
   if (hasRare) total = Math.round(total * 1.35);
   total *= tileMult;
-  if (feverActive) total *= 2;
-  const effectiveChain = Math.max(1, Math.min(3, Number(chainMult) || 1));
+  if (feverActive) total = Math.round(total * 1.5);
+  const effectiveChain = Math.max(1, Math.min(2.5, Number(chainMult) || 1));
   if (effectiveChain > 1) total = Math.round(total * effectiveChain);
   const bonusMult = Math.max(1, Number(extraMult) || 1);
   if (bonusMult > 1) total = Math.round(total * bonusMult);
@@ -115,6 +115,7 @@ export function scoreTrace(cells, feverActive = false, chainMult = 1, extraMult 
 // Détecte la longueur maximale d'un mot valide jouable sur la grille 6×6 (< 1 ms en moyenne)
 export function findLongestWordInfo(grid, minLen = 3) {
   const MAX_DICT_LEN = 8;
+  const lockMinLen = Math.max(minLen + 1, 4);
   const prefixes = ensurePrefixSet();
   const size = grid.length;
   const visited = Array.from({ length: size }, () => Array(size).fill(false));
@@ -128,11 +129,12 @@ export function findLongestWordInfo(grid, minLen = 3) {
   let nodes = 0;
   const MAX_NODES = 30000;
 
-  function dfs(r, c, word) {
+  function dfs(r, c, word, hasLocked) {
     if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) return;
     nodes++;
 
-    if (word.length >= minLen && word.length > bestWord.length && WORD_SET.has(word)) {
+    const reqLen = hasLocked ? Math.max(minLen, lockMinLen) : minLen;
+    if (word.length >= reqLen && word.length > bestWord.length && WORD_SET.has(word)) {
       bestWord = word;
     }
     if (word.length >= MAX_DICT_LEN) return;
@@ -148,7 +150,7 @@ export function findLongestWordInfo(grid, minLen = 3) {
       if (nextWord.length <= 7 && !prefixes.has(nextWord)) continue;
 
       visited[nr][nc] = true;
-      dfs(nr, nc, nextWord);
+      dfs(nr, nc, nextWord, hasLocked || Boolean(nextCell.locked));
       visited[nr][nc] = false;
       if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) return;
     }
@@ -159,7 +161,7 @@ export function findLongestWordInfo(grid, minLen = 3) {
       const cell = grid[r][c];
       if (!cell || cell.stone || !cell.letter) continue;
       visited[r][c] = true;
-      dfs(r, c, cell.letter);
+      dfs(r, c, cell.letter, Boolean(cell.locked));
       visited[r][c] = false;
       if (bestWord.length >= MAX_DICT_LEN || nodes >= MAX_NODES) break;
     }
@@ -307,11 +309,12 @@ export function findHintWord(grid, options = 4) {
     shuffleArr(starts);
   }
 
-  function dfs(r, c, word, hasDirectIce, hitPower, touchesNearIce) {
+  function dfs(r, c, word, hasDirectIce, hitPower, touchesNearIce, hasLocked) {
     if (bestCommonGoal || nodes >= MAX_NODES) return;
     nodes++;
 
-    if (word.length >= opts.minLen && WORD_SET.has(word)) {
+    const reqLen = hasLocked ? Math.max(opts.minLen, opts.minLen + 1, 4) : opts.minLen;
+    if (word.length >= reqLen && WORD_SET.has(word)) {
       const copy = path.map(([pr, pc]) => [pr, pc]);
       const isCommon = COMMON_WORD_SET.has(word);
       const isLong = word.length >= Math.max(opts.minLen, 4);
@@ -380,7 +383,8 @@ export function findHintWord(grid, options = 4) {
         nextWord,
         hasDirectIce || isIce[nr][nc],
         hitPower || powerHitsIce[nr][nc],
-        touchesNearIce || isNearIce[nr][nc]
+        touchesNearIce || isNearIce[nr][nc],
+        hasLocked || Boolean(nextCell.locked)
       );
       path.pop();
       visited[nr][nc] = false;
@@ -393,7 +397,7 @@ export function findHintWord(grid, options = 4) {
     const ch = cell.letter;
     visited[sr][sc] = true;
     path.push([sr, sc]);
-    dfs(sr, sc, ch, isIce[sr][sc], powerHitsIce[sr][sc], isNearIce[sr][sc]);
+    dfs(sr, sc, ch, isIce[sr][sc], powerHitsIce[sr][sc], isNearIce[sr][sc], Boolean(cell.locked));
     path.pop();
     visited[sr][sc] = false;
     if (bestCommonGoal || nodes >= MAX_NODES) break;
