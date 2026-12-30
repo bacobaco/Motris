@@ -8,8 +8,8 @@ import {
   findLongestWordInfo,
   getChainMultiplier,
   RARE_LETTERS
-} from './words.js?v=58';
-import { Renderer } from './renderer.js?v=58';
+} from './words.js?v=59';
+import { Renderer } from './renderer.js?v=59';
 import { sound } from './audio.js?v=56';
 import { fetchDefinition, fetchHintDefinition } from './definitions.js?v=58';
 import {
@@ -222,6 +222,7 @@ function saveActiveSession() {
       bestWordPts: state.bestWordPts,
       validatedWords: state.validatedWords,
       scoreGoalAnnounced: state.scoreGoalAnnounced,
+      rngState: state.rngState >>> 0,
       undoSnapshot: state.undoSnapshot || null
     };
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
@@ -273,6 +274,7 @@ function restoreActiveSession() {
     state.bestWordPts = Math.max(0, Number(saved.bestWordPts) || 0);
     state.validatedWords = Array.isArray(saved.validatedWords) ? saved.validatedWords.slice(0, 10) : [];
     state.scoreGoalAnnounced = Boolean(saved.scoreGoalAnnounced);
+    state.rngState = Number.isFinite(saved.rngState) ? (saved.rngState >>> 0) : createFreshSeed();
     state.undoSnapshot = (saved.undoSnapshot && isValidSavedGrid(saved.undoSnapshot.grid)) ? saved.undoSnapshot : null;
 
     state.isTracing = false;
@@ -320,6 +322,7 @@ const state = {
   bestWordPts: 0,
   validatedWords: [],
   scoreGoalAnnounced: false,
+  rngState: createFreshSeed(),
   undoSnapshot: null,
 
   isTracing: false,
@@ -349,6 +352,23 @@ const state = {
   wasInPulseWindow: false,
   lastTime: 0
 };
+
+function createFreshSeed() {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] || 0x9e3779b9;
+  }
+  return ((Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0) || 0x9e3779b9;
+}
+
+function nextRandom() {
+  // PRNG déterministe (Mulberry32) : annuler et rejouer un coup redonne exactement les mêmes lettres et bonus
+  let t = (state.rngState = ((state.rngState >>> 0) + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 
 function markDirty() {
   state.dirty = true;
@@ -497,7 +517,7 @@ function shuffleGridLetters(silent = false) {
     }
   }
   for (let i = letters.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(nextRandom() * (i + 1));
     [letters[i], letters[j]] = [letters[j], letters[i]];
   }
   let k = 0;
@@ -586,6 +606,7 @@ function startLevel(levelNum) {
   state.bestWordPts = 0;
   state.validatedWords = [];
   state.scoreGoalAnnounced = false;
+  state.rngState = createFreshSeed();
   state.undoSnapshot = null;
   disarmAbandonButton();
 
@@ -1136,7 +1157,8 @@ function createUndoSnapshot() {
     bestWord: state.bestWord,
     bestWordPts: state.bestWordPts,
     validatedWords: state.validatedWords.map(w => ({ ...w })),
-    scoreGoalAnnounced: state.scoreGoalAnnounced
+    scoreGoalAnnounced: state.scoreGoalAnnounced,
+    rngState: state.rngState >>> 0
   };
 }
 
@@ -1163,6 +1185,7 @@ function restoreUndoSnapshot() {
   state.bestWordPts = snap.bestWordPts;
   state.validatedWords = snap.validatedWords;
   state.scoreGoalAnnounced = snap.scoreGoalAnnounced;
+  if (Number.isFinite(snap.rngState)) state.rngState = snap.rngState >>> 0;
 
   state.undoSnapshot = null;
   state.isTracing = false;
@@ -1487,7 +1510,7 @@ function finishClearing() {
 
     if (key === forgedKey) {
       // Conserver cette case et la transformer en tuile bonus !
-      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), {
+      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid, nextRandom), {
         power: state.forgedCell.power,
         ice: 0,
         scale: 0.35
@@ -1514,7 +1537,7 @@ function finishClearing() {
       }
     }
     for (let i = frozenCoords.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(nextRandom() * (i + 1));
       [frozenCoords[i], frozenCoords[j]] = [frozenCoords[j], frozenCoords[i]];
     }
     const maxMelt = Math.min(frozenCoords.length, state.flamesToMelt * 2);
@@ -1565,18 +1588,18 @@ function finishClearing() {
     for (let r = writeR; r >= 0; r--) {
       spawnIdx++;
       const spawnOpts = { startY: -0.9 - spawnIdx * 0.95 };
-      if (theme === 'ice' && iceLeft > 0 && Math.random() < 0.025) {
+      if (theme === 'ice' && iceLeft > 0 && nextRandom() < 0.025) {
         spawnOpts.flame = true;
-      } else if (theme === 'rush' && Math.random() < 0.015) {
+      } else if (theme === 'rush' && nextRandom() < 0.015) {
         spawnOpts.extraMove = true;
-      } else if (!hasExtraHint && Math.random() < 0.028) {
+      } else if (!hasExtraHint && nextRandom() < 0.028) {
         spawnOpts.extraHint = true;
         hasExtraHint = true;
-      } else if (!hasExtraShuffle && Math.random() < 0.028) {
+      } else if (!hasExtraShuffle && nextRandom() < 0.028) {
         spawnOpts.extraShuffle = true;
         hasExtraShuffle = true;
       }
-      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid), spawnOpts);
+      state.grid[r][c] = createCell(r, pickFrenchLetter(state.grid, nextRandom), spawnOpts);
     }
   }
 

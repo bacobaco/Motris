@@ -45,7 +45,7 @@ export function isValidWord(word, minLen = 3) {
 }
 
 // Pioche une lettre française en maintenant ~42 % de voyelles sur le plateau
-export function pickFrenchLetter(grid = null) {
+export function pickFrenchLetter(grid = null, rng = Math.random) {
   let vowelRatio = 0.42;
   if (grid) {
     let total = 0;
@@ -67,8 +67,8 @@ export function pickFrenchLetter(grid = null) {
   else if (vowelRatio < 0.40) pickVowelChance = 0.56;
   else if (vowelRatio > 0.48) pickVowelChance = 0.24;
 
-  const pool = Math.random() < pickVowelChance ? VOWEL_POOL : CONSONANT_POOL;
-  return pool[Math.floor(Math.random() * pool.length)];
+  const pool = rng() < pickVowelChance ? VOWEL_POOL : CONSONANT_POOL;
+  return pool[Math.floor(rng() * pool.length)];
 }
 
 // Calcul du score d'un tracé : base équilibrée, multiplicateurs plafonnés et progression maîtrisée
