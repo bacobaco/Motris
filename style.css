@@ -63,6 +63,12 @@ body {
   gap: 6px;
 }
 
+.brand-wordmark {
+  display: inline-flex;
+  align-items: flex-start;
+  line-height: 1;
+}
+
 .brand-logo {
   font-size: 1.52rem;
   font-weight: 900;
@@ -71,6 +77,19 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.brand-version {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: lowercase;
+  color: rgba(203, 213, 225, 0.72);
+  margin-left: 2px;
+  margin-top: 1px;
+  line-height: 1;
+  user-select: none;
+  pointer-events: none;
 }
 
 .brand-badge {
