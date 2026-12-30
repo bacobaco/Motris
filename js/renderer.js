@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=56';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=58';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
@@ -278,7 +278,7 @@ export class Renderer {
     for (let r = 0; r < this.size; r++) {
       for (let c = 0; c < this.size; c++) {
         const cell = grid[r]?.[c];
-        if (cell && (cell.power || cell.flame || cell.extraMove)) return true;
+        if (cell && (cell.power || cell.flame || cell.extraMove || cell.extraHint || cell.extraShuffle)) return true;
       }
     }
     return false;
@@ -554,7 +554,7 @@ export class Renderer {
     }
 
     // Lettre principale (ajustée si des badges occupent le haut ou le bas)
-    const hasTopBadge = Boolean(cell.power || cell.mult > 1 || hasTimer || cell.flame || cell.extraMove);
+    const hasTopBadge = Boolean(cell.power || cell.mult > 1 || hasTimer || cell.flame || cell.extraMove || cell.extraHint || cell.extraShuffle);
     let letterScale = 0.58;
     let letterY = cy + 1;
     if (hasTopBadge && iceLevel > 0) {
@@ -632,8 +632,17 @@ export class Renderer {
       ctx.fillText(`⏳${cell.timer}`, tx + tW / 2, ty + tH / 2 + 0.5);
     }
 
-    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 / 🔥 / +1 (coin haut-droit, reflet discret toutes les 10 s)
-    const badgeKind = cell.power || (cell.flame ? 'flame' : cell.extraMove ? 'extraMove' : null);
+    // Badge bonus haute visibilité 💣 / ⚡ / 🌈 / 🔥 / +1↺ / 💡 / 🔀 (coin haut-droit, reflet discret toutes les 10 s)
+    const badgeKind = cell.power
+      || (cell.flame
+        ? 'flame'
+        : cell.extraMove
+          ? 'extraMove'
+          : cell.extraHint
+            ? 'extraHint'
+            : cell.extraShuffle
+              ? 'extraShuffle'
+              : null);
     if (badgeKind && !(hasTimer && cell.mult > 1)) {
       const badgeSize = Math.max(16, Math.floor(rh * 0.3));
       const bx = rx + rw - badgeSize * 0.42;
@@ -646,7 +655,11 @@ export class Renderer {
             ? '#ff8a00'
             : badgeKind === 'extraMove'
               ? '#00ff88'
-              : '#ff2aff';
+              : badgeKind === 'extraHint'
+                ? '#ffea00'
+                : badgeKind === 'extraShuffle'
+                  ? '#2dd4bf'
+                  : '#ff2aff';
       const strokeColor = badgeKind === 'bomb'
         ? '#ff2a55'
         : badgeKind === 'lightning'
@@ -655,7 +668,11 @@ export class Renderer {
             ? '#ff8a00'
             : badgeKind === 'extraMove'
               ? '#00ff88'
-              : '#ff2aff';
+              : badgeKind === 'extraHint'
+                ? '#ffea00'
+                : badgeKind === 'extraShuffle'
+                  ? '#2dd4bf'
+                  : '#ff2aff';
 
       if (pPulse > 0) {
         ctx.save();
@@ -710,7 +727,11 @@ export class Renderer {
           ? '💣'
           : badgeKind === 'flame'
             ? '🔥'
-            : '🌈';
+            : badgeKind === 'extraHint'
+              ? '💡'
+              : badgeKind === 'extraShuffle'
+                ? '🔀'
+                : '🌈';
         ctx.font = `${Math.max(10, Math.floor(badgeSize * 0.6))}px Outfit, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

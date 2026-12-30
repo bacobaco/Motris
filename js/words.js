@@ -171,6 +171,187 @@ export function findLongestWordInfo(grid, minLen = 3) {
   return { maxLen: bestWord.length, sampleWord: bestWord };
 }
 
+function estimateCascadeBonus(grid, path, opts) {
+  const size = grid.length;
+  const bonusScoreMult = opts.bonusScoreMult || 1;
+  const timerPts = opts.timerBonusMove ? 600 : 1000;
+  const clearingSet = new Set(path.map(([r, c]) => `${r},${c}`));
+  const queue = [...clearingSet];
+  const triggered = new Set();
+  const [lastR, lastC] = path[path.length - 1];
+  const prismTargetLetter = grid[lastR]?.[lastC]?.letter || '';
+  let bonusPoints = 0;
+
+  while (queue.length > 0) {
+    const key = queue.pop();
+    if (triggered.has(key)) continue;
+    triggered.add(key);
+
+    const [r, c] = key.split(',').map(Number);
+    const cell = grid[r]?.[c];
+    if (!cell || cell.stone) continue;
+
+    if ((cell.timer || 0) > 0) bonusPoints += timerPts;
+    if (cell.locked) bonusPoints += Math.round(200 * bonusScoreMult);
+    if (cell.extraMove) bonusPoints += Math.round(250 * bonusScoreMult);
+    if (cell.extraHint || cell.extraShuffle) bonusPoints += Math.round(150 * bonusScoreMult);
+    if (cell.flame) bonusPoints += Math.round(300 * bonusScoreMult);
+
+    if (cell.power === 'bomb') {
+      bonusPoints += Math.round(400 * bonusScoreMult);
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size && grid[nr][nc]) {
+          const nk = `${nr},${nc}`;
+          if (!clearingSet.has(nk)) {
+            clearingSet.add(nk);
+            queue.push(nk);
+          }
+        }
+      }
+    } else if (cell.power === 'lightning') {
+      bonusPoints += Math.round(750 * bonusScoreMult);
+      for (let i = 0; i < size; i++) {
+        const rk = `${r},${i}`;
+        const ck = `${i},${c}`;
+        if (grid[r][i] && !clearingSet.has(rk)) { clearingSet.add(rk); queue.push(rk); }
+        if (grid[i][c] && !clearingSet.has(ck)) { clearingSet.add(ck); queue.push(ck); }
+      }
+    } else if (cell.power === 'prism' || cell.power === 'supernova') {
+      bonusPoints += Math.round(1200 * bonusScoreMult);
+      const targetLet = prismTargetLetter || cell.letter;
+      for (let gr = 0; gr < size; gr++) {
+        for (let gc = 0; gc < size; gc++) {
+          const gCell = grid[gr][gc];
+          const isMatch = gCell && targetLet && gCell.letter === targetLet;
+          const isCrossNeighbor = Math.abs(gr - r) + Math.abs(gc - c) <= 1;
+          if (gCell && (isMatch || isCrossNeighbor)) {
+            const gk = `${gr},${gc}`;
+            if (!clearingSet.has(gk)) {
+              clearingSet.add(gk);
+              queue.push(gk);
+            }
+          }
+        }
+      }
+    }
+  }
+  return bonusPoints;
+}
+
+// Trouve les mots valides rapportant le maximum de points sur la grille 6×6
+export function findBestScoringWords(grid, options = {}) {
+  const opts = {
+    minLen: options.minLen ?? 3,
+    feverActive: Boolean(options.feverActive),
+    combo: Number(options.combo) || 0,
+    bonusScoreMult: Number(options.bonusScoreMult) || 1,
+    timerBonusMove: Boolean(options.timerBonusMove),
+    maxResults: options.maxResults ?? 10
+  };
+  const lockMinLen = Math.max(opts.minLen + 1, 4);
+  const prefixes = ensurePrefixSet();
+  const size = grid.length;
+  const visited = Array.from({ length: size }, () => Array(size).fill(false));
+  const path = [];
+  const rawPaths = [];
+  let maxLenFound = 0;
+  let nodes = 0;
+  const MAX_NODES = 100000;
+  const dirs = [
+    [-1, -1], [-1, 0], [-1, 1],
+    [0, -1], [0, 1],
+    [1, -1], [1, 0], [1, 1]
+  ];
+
+  function dfs(r, c, word, hasLocked) {
+    if (nodes >= MAX_NODES) return;
+    nodes++;
+
+    const reqLen = hasLocked ? Math.max(opts.minLen, lockMinLen) : opts.minLen;
+    if (word.length >= reqLen && WORD_SET.has(word)) {
+      if (word.length > maxLenFound) maxLenFound = word.length;
+      rawPaths.push({ word, path: path.map(([pr, pc]) => [pr, pc]) });
+    }
+    if (word.length >= 8) return;
+
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      const nextCell = grid[nr][nc];
+      if (visited[nr][nc] || !nextCell || nextCell.stone || !nextCell.letter) continue;
+
+      const nextWord = word + nextCell.letter;
+      if (nextWord.length <= 7 && !prefixes.has(nextWord)) continue;
+
+      visited[nr][nc] = true;
+      path.push([nr, nc]);
+      dfs(nr, nc, nextWord, hasLocked || Boolean(nextCell.locked));
+      path.pop();
+      visited[nr][nc] = false;
+      if (nodes >= MAX_NODES) return;
+    }
+  }
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const cell = grid[r][c];
+      if (!cell || cell.stone || !cell.letter) continue;
+      visited[r][c] = true;
+      path.push([r, c]);
+      dfs(r, c, cell.letter, Boolean(cell.locked));
+      path.pop();
+      visited[r][c] = false;
+      if (nodes >= MAX_NODES) break;
+    }
+    if (nodes >= MAX_NODES) break;
+  }
+
+  const gridMaxLen = Math.max(options.gridMaxLen || 0, maxLenFound);
+  const minRecLen = Math.max(opts.minLen + 2, 5);
+  const bestByWord = new Map();
+
+  for (const entry of rawPaths) {
+    const { word, path: wPath } = entry;
+    const cells = wPath.map(([r, c]) => grid[r][c]);
+    const isRecord = gridMaxLen >= minRecLen && word.length >= gridMaxLen;
+    const isChainUp = isRecord || word.length >= opts.minLen + 2 || cells.some(c => Boolean(c.locked || (c.timer || 0) > 0));
+    const isChainHold = word.length >= opts.minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || c.extraHint || c.extraShuffle || (c.ice || 0) > 0));
+    const nextStep = isRecord
+      ? Math.min(5, opts.combo + 2)
+      : isChainUp
+        ? Math.min(5, opts.combo + 1)
+        : isChainHold
+          ? opts.combo
+          : 0;
+    const chainMult = getChainMultiplier(nextStep);
+    const { points: tracePts } = scoreTrace(cells, opts.feverActive, chainMult, isRecord ? 1.75 : 1);
+    const bonusPts = estimateCascadeBonus(grid, wPath, opts);
+    const totalPts = tracePts + bonusPts;
+
+    const prev = bestByWord.get(word);
+    if (!prev || totalPts > prev.points) {
+      bestByWord.set(word, {
+        word,
+        path: wPath,
+        points: totalPts,
+        isRecord,
+        isCommon: COMMON_WORD_SET.has(word)
+      });
+    }
+  }
+
+  return Array.from(bestByWord.values())
+    .sort((a, b) => (
+      b.points - a.points
+      || b.word.length - a.word.length
+      || (b.isCommon ? 1 : 0) - (a.isCommon ? 1 : 0)
+    ))
+    .slice(0, opts.maxResults);
+}
+
 // DFS 8 directions pour trouver un vrai mot sur la grille 6×6 (cible l'objectif secondaire si précisé)
 export function findHintWord(grid, options = 4) {
   const opts = typeof options === 'number'

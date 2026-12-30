@@ -43,9 +43,11 @@ function parseFrenchExtract(rawExtract, displayTitle, preferVerb = false) {
       .filter(l => l.length > 0 && !l.startsWith('===='));
 
     // Filtrer la ligne d'en-tête phonétique / genre (ex: "parler \paʁ.le\ transitif ... (voir la conjugaison)")
+    // tout en conservant les lignes utiles du type "Pluriel de X." ou "Féminin singulier de X."
     const defLines = lines.filter(l => {
       if (/\\[^\\]+\\/.test(l)) return false;
-      if (/^(masculin|féminin|invariable|singulier|pluriel|transitif|intransitif)\b/i.test(l) && l.length < 60) return false;
+      const isFormRef = /^(pluriel|singulier|féminin|masculin)\b.*\b(?:de|d['’]|du)\s+/i.test(l);
+      if (!isFormRef && /^(masculin|féminin|invariable|singulier|pluriel|transitif|intransitif)\b/i.test(l) && l.length < 60) return false;
       const firstWord = l.split(/\s+/)[0].replace(/[.,;:!?]/g, '');
       if (normalizeNoAccents(firstWord) === normalizeNoAccents(displayTitle) && l.length < 130 && !l.includes('.')) return false;
       return l.length > 8;
@@ -62,6 +64,8 @@ function parseFrenchExtract(rawExtract, displayTitle, preferVerb = false) {
   if (preferVerb) {
     const verbEntry = candidates.find(c => /^verbe\b/i.test(c.pos));
     if (verbEntry) return verbEntry;
+    const nonProper = candidates.find(c => !/^nom propre\b/i.test(c.pos));
+    return nonProper || null;
   }
   return candidates[0];
 }
@@ -71,9 +75,9 @@ function extractInfinitive(pos, text, displayTitle) {
     || /(?:personne|participe|impératif|indicatif|subjonctif|conditionnel|passé simple|imparfait|futur)/i.test(text);
   if (!isVerbForm) return null;
 
-  let m = text.match(/du\s+verbe\s+(?:se\s+|s['’])?([a-zàâäéèêëîïôöùûüçœæ-]+)/i);
+  let m = text.match(/du\s+verbe\s+(?:pronominal\s+)?(?:se\s+|s['’])?«?\s*([a-zàâäéèêëîïôöùûüçœæ-]+)\s*»?/i);
   if (!m) {
-    m = text.match(/(?:de|d['’])\s+(?:se\s+|s['’])?([a-zàâäéèêëîïôöùûüçœæ-]+)\s*\.?\s*$/i);
+    m = text.match(/(?:de|d['’])\s+(?:se\s+|s['’])?«?\s*([a-zàâäéèêëîïôöùûüçœæ-]+)\s*»?\s*\.?\s*$/i);
   }
   if (!m) return null;
 
@@ -82,10 +86,24 @@ function extractInfinitive(pos, text, displayTitle) {
   return inf;
 }
 
+function extractBaseForm(pos, text, displayTitle) {
+  if (!/^forme\s+d/i.test(pos) && !/^(pluriel|singulier|féminin|masculin)\b/i.test(text)) return null;
+  const m = text.match(/(?:pluriel|singulier|féminin|masculin)[^.]*?\b(?:de|d['’]|du)\s+(?:l['’])?«?\s*([a-zàâäéèêëîïôöùûüçœæ-]+)\s*»?\s*\.?\s*$/i);
+  if (!m) return null;
+  const base = m[1].toLowerCase();
+  if (!base || base === displayTitle.toLowerCase()) return null;
+  return base;
+}
+
 async function queryExtractByTitle(title) {
-  const url = `https://fr.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&exchars=3500&titles=${encodeURIComponent(title)}&format=json&origin=*`;
+  const url = `https://fr.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(title)}&format=json&origin=*`;
   const res = await fetch(url);
-  if (!res.ok) return null;
+  if (!res.ok) {
+    if (res.status === 429 || res.status >= 500) {
+      throw new Error(`HTTP_${res.status}`);
+    }
+    return null;
+  }
   const data = await res.json();
   const pages = data?.query?.pages;
   if (!pages) return null;
@@ -94,7 +112,7 @@ async function queryExtractByTitle(title) {
   return { title: page.title, extract: page.extract };
 }
 
-async function findAccentedCandidates(upperWord) {
+async function findAccentedCandidates(upperWord, lowercaseOnly = false) {
   const lower = upperWord.toLowerCase();
   const url = `https://fr.wiktionary.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(lower)}&srlimit=12&format=json&origin=*`;
   const res = await fetch(url);
@@ -105,6 +123,7 @@ async function findAccentedCandidates(upperWord) {
   const matches = [];
   for (const item of items) {
     const t = item.title;
+    if (lowercaseOnly && t !== t.toLowerCase()) continue;
     if (normalizeNoAccents(t) === upperWord && t !== lower) {
       matches.push(t);
     }
@@ -126,7 +145,7 @@ async function resolveInfinitiveDefinition(infinitive) {
     const parsed = direct ? parseFrenchExtract(direct.extract, direct.title, true) : null;
     if (parsed) return { title: parsed.title, text: parsed.text };
 
-    const candidates = await findAccentedCandidates(normalizeNoAccents(key));
+    const candidates = await findAccentedCandidates(normalizeNoAccents(key), true);
     for (const cand of candidates) {
       const page = await queryExtractByTitle(cand);
       const candParsed = page ? parseFrenchExtract(page.extract, page.title, true) : null;
@@ -196,17 +215,86 @@ export async function fetchDefinition(word) {
       return {
         title: key.toLowerCase(),
         pos: 'Wiktionnaire',
-        text: 'Définition introuvable sur le Wiktionnaire pour cette forme.'
+        text: 'Définition introuvable sur le Wiktionnaire pour cette forme.',
+        missing: true
       };
     } catch {
+      defCache.delete(key);
       return {
         title: key.toLowerCase(),
         pos: 'Hors ligne',
-        text: 'Définition indisponible sans connexion internet.'
+        text: 'Définition indisponible sans connexion internet.',
+        offline: true
       };
     }
   })();
 
   defCache.set(key, promise);
   return promise;
+}
+
+function maskWordInDefinition(text, ...wordsToMask) {
+  if (!text) return '';
+  const targets = new Set(
+    wordsToMask
+      .filter(Boolean)
+      .map(w => normalizeNoAccents(String(w)))
+      .filter(w => w.length >= 3)
+  );
+  if (targets.size === 0) return text;
+
+  return text.replace(/[A-Za-zÀ-ÖØ-öø-ÿœæŒÆ-]+/g, (token) => {
+    if (targets.has(normalizeNoAccents(token))) {
+      return '••••';
+    }
+    return token;
+  });
+}
+
+export async function fetchHintDefinition(word) {
+  const def = await fetchDefinition(word);
+  if (!def || def.offline) {
+    return { ok: false, offline: true };
+  }
+  if (def.missing) {
+    return { ok: false, missing: true };
+  }
+
+  // Verbe conjugué → renvoyer uniquement la définition de l'infinitif
+  if (def.infinitive?.text) {
+    return {
+      ok: true,
+      pos: 'Verbe conjugué',
+      text: maskWordInDefinition(def.infinitive.text, word, def.infinitive.title)
+    };
+  }
+
+  // Forme de verbe sans infinitif résolu : éviter de révéler "3e personne du verbe X"
+  if (/^forme de verbe/i.test(def.pos) || extractInfinitive(def.pos, def.text, def.title || word)) {
+    return { ok: false, unresolvedForm: true };
+  }
+
+  // Forme fléchie (pluriel / féminin) : résoudre le lemme de base pour ne pas révéler le mot
+  const baseWord = extractBaseForm(def.pos, def.text, def.title || word);
+  if (baseWord) {
+    try {
+      const baseParsed = await lookupSingleFrenchForm(normalizeNoAccents(baseWord));
+      if (baseParsed?.text && !/^forme\s+d/i.test(baseParsed.pos)) {
+        return {
+          ok: true,
+          pos: baseParsed.pos || 'Forme dérivée',
+          text: maskWordInDefinition(baseParsed.text, word, baseWord)
+        };
+      }
+    } catch {
+      return { ok: false, offline: true };
+    }
+    return { ok: false, unresolvedForm: true };
+  }
+
+  return {
+    ok: true,
+    pos: def.pos || 'Français',
+    text: maskWordInDefinition(def.text, word)
+  };
 }

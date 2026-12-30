@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=57" />
+  <link rel="stylesheet" href="style.css?v=58" />
 </head>
 
 <body>
@@ -215,6 +215,19 @@
     </div>
   </div>
 
+  <!-- Carte d'indice (définition du mot max points) -->
+  <div class="hint-def-card" id="hintDefCard" role="status" aria-live="polite">
+    <div class="hint-def-head">
+      <span class="hint-def-title">💡 INDICE · MOT MAX</span>
+      <div class="hint-def-badges">
+        <span class="hint-def-meta" id="hintDefMeta">0 let. · +0 pts</span>
+        <span class="hint-def-pos" id="hintDefPos">Français</span>
+        <button class="hint-def-close" id="closeHintDefBtn" type="button" aria-label="Fermer l'indice">✕</button>
+      </div>
+    </div>
+    <p class="hint-def-text" id="hintDefText"></p>
+  </div>
+
   <!-- Classement Top 10 Mondial -->
   <div class="modal-backdrop" id="leaderboardModal">
     <div class="modal-card">
@@ -313,6 +326,8 @@
             <li><strong>🔥 Brasier</strong> : fait fondre jusqu'à <strong>2 glaces</strong> sur le plateau (+300 pts).
             </li>
             <li><strong>+1↺</strong> : t'offre immédiatement <strong>+1 coup</strong> supplémentaire (+250 pts).</li>
+            <li><strong>💡 / 🔀 Tuiles bonus</strong> : apparaissent parfois dans la grille pour te faire gagner <strong>+1
+                Indice</strong> ou <strong>+1 Mélange</strong> bonus (+150 pts).</li>
           </ul>
         </section>
 
@@ -344,8 +359,10 @@
                 d'avance</strong>. Sur un niveau « Score », clique <strong>🏁 Valider</strong> dès 1★ ou poursuis pour
               viser 3★.
             </li>
-            <li><strong>Outils</strong> : <strong>🔀 Mélanger</strong> (2×), <strong>💡 Indice</strong> (2×, vise
-              l'objectif), <strong>↩️ Annuler coup</strong> et <strong>🏳️ Abandonner</strong> (2 clics pour confirmer).
+            <li><strong>Outils</strong> : <strong>🔀 Mélanger</strong> (2×), <strong>💡 Indice</strong> (2×, donne la
+              définition du mot rapportant le max de points — ou celle de l'infinitif pour un verbe conjugué — sans
+              l'afficher sur la grille), <strong>↩️ Annuler coup</strong> et <strong>🏳️ Abandonner</strong> (2 clics
+              pour confirmer).
             </li>
             <li><strong>Définitions &amp; Top 10</strong> : clique sur un mot validé pour lire sa définition
               Wiktionnaire et ses points. Ta partie est sauvegardée automatiquement même après rafraîchissement, et ton
@@ -356,7 +373,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=56"></script>
+  <script type="module" src="js/main.js?v=58"></script>
 </body>
 
 </html>
