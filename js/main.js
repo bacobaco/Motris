@@ -3,13 +3,15 @@ import {
   isValidWord,
   pickFrenchLetter,
   scoreTrace,
+  estimateCascadeBonus,
   findHintWord,
   findBestScoringWords,
   findLongestWordInfo,
+  formatWordWithAccents,
   getChainMultiplier,
   RARE_LETTERS
-} from './words.js?v=59';
-import { Renderer } from './renderer.js?v=59';
+} from './words.js?v=61';
+import { Renderer } from './renderer.js?v=61';
 import { sound } from './audio.js?v=56';
 import { fetchDefinition, fetchHintDefinition } from './definitions.js?v=58';
 import {
@@ -223,6 +225,7 @@ function saveActiveSession() {
       validatedWords: state.validatedWords,
       scoreGoalAnnounced: state.scoreGoalAnnounced,
       rngState: state.rngState >>> 0,
+      activeHintDef: state.activeHintDef ? { ...state.activeHintDef } : null,
       undoSnapshot: state.undoSnapshot || null
     };
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload));
@@ -275,6 +278,9 @@ function restoreActiveSession() {
     state.validatedWords = Array.isArray(saved.validatedWords) ? saved.validatedWords.slice(0, 10) : [];
     state.scoreGoalAnnounced = Boolean(saved.scoreGoalAnnounced);
     state.rngState = Number.isFinite(saved.rngState) ? (saved.rngState >>> 0) : createFreshSeed();
+    state.activeHintDef = (saved.activeHintDef && typeof saved.activeHintDef.text === 'string' && Number.isFinite(saved.activeHintDef.len))
+      ? { ...saved.activeHintDef }
+      : null;
     state.undoSnapshot = (saved.undoSnapshot && isValidSavedGrid(saved.undoSnapshot.grid)) ? saved.undoSnapshot : null;
 
     state.isTracing = false;
@@ -289,6 +295,11 @@ function restoreActiveSession() {
     renderWordsBar();
     updateLivePill();
     updateHUD();
+    if (state.activeHintDef) {
+      showHintDefCard(state.activeHintDef);
+    } else {
+      hideHintDefCard();
+    }
     renderer.resize();
     markDirty();
     renderer.spawnPopup('🔄 PARTIE REPRISE', 2.2, 2.5, '#00f5ff', 1.1);
@@ -838,7 +849,7 @@ function updateLivePill(invalidShake = false) {
   if (valid) {
     const isRecord = isRecordWord(word);
     const isChainUp = isRecord || word.length >= minLen + 2 || cells.some(c => Boolean(c.locked || (c.timer || 0) > 0));
-    const isChainHold = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || (c.ice || 0) > 0));
+    const isChainHold = word.length >= minLen + 1 || cells.some(c => Boolean(c.power || c.flame || c.extraMove || c.extraHint || c.extraShuffle || (c.ice || 0) > 0));
     const nextStep = isRecord
       ? Math.min(5, state.combo + 2)
       : isChainUp
@@ -848,12 +859,17 @@ function updateLivePill(invalidShake = false) {
           : 0;
     const previewChain = getChainMultiplier(nextStep);
     const { points } = scoreTrace(cells, state.feverActive, previewChain, isRecord ? 1.75 : 1);
+    const { bonusPoints, timerPoints } = estimateCascadeBonus(state.grid, state.tracePath, {
+      bonusScoreMult: state.levelCfg?.bonusScoreMult || 1,
+      timerBonusMove: Boolean(state.levelCfg?.timerBonusMove)
+    });
+    const totalPreview = points + bonusPoints + timerPoints;
     const powerTag = word.length >= 7 ? ' 🌈' : word.length === 6 ? ' ⚡' : word.length === 5 ? ' 💣' : '';
     const recordTag = isRecord ? ' 👑×1.75' : '';
     liveWordPill.classList.toggle('record', isRecord);
-    liveWordPill.innerHTML = `<span class="live-word">${word}${powerTag}${recordTag}</span> <span class="live-pts">+${points.toLocaleString('fr-FR')}</span>`;
+    liveWordPill.innerHTML = `<span class="live-word">${formatWordWithAccents(word)}${powerTag}${recordTag}</span> <span class="live-pts">+${totalPreview.toLocaleString('fr-FR')}</span>`;
   } else if (dictValid && hasLocked) {
-    liveWordPill.innerHTML = `<span class="live-word">${word}</span> <span class="live-lock">🔒 ${lockMinLen}+ let.</span>`;
+    liveWordPill.innerHTML = `<span class="live-word">${formatWordWithAccents(word)}</span> <span class="live-lock">🔒 ${lockMinLen}+ let.</span>`;
   } else {
     liveWordPill.innerHTML = `<span class="live-word">${word}</span>`;
   }
@@ -875,7 +891,7 @@ async function showWordDefinition(entry, anchorEl, autoHideMs = 0) {
   const pts = typeof entry === 'object' ? (entry.pts || 0) : 0;
 
   clearTimeout(defHideTimer);
-  defPopWord.textContent = word;
+  defPopWord.textContent = formatWordWithAccents(word);
   if (defPopPts) {
     defPopPts.textContent = `+${pts.toLocaleString('fr-FR')} pts`;
     defPopPts.style.display = pts > 0 ? 'inline-flex' : 'none';
@@ -930,7 +946,7 @@ function renderWordsBar() {
     const chip = document.createElement('button');
     chip.className = 'mword-chip';
     const mult = entry.mult > 1 ? ` ×${entry.mult}` : '';
-    chip.innerHTML = `${entry.word}${mult} <span>ⓘ</span>`;
+    chip.innerHTML = `${formatWordWithAccents(entry.word)}${mult} <span>ⓘ</span>`;
     chip.addEventListener('mouseenter', () => showWordDefinition(entry, chip));
     chip.addEventListener('mouseleave', hideWordDefinition);
     chip.addEventListener('click', (e) => {
@@ -997,7 +1013,8 @@ function showHintDefCard(hintDef) {
   if (!hintDefCard || !hintDef) return;
   if (hintDefMeta) {
     const rec = hintDef.isRecord ? ' 👑' : '';
-    hintDefMeta.textContent = `${hintDef.len} let.${rec} · +${hintDef.points.toLocaleString('fr-FR')} pts`;
+    const bonusNote = (hintDef.bonusPts || 0) > 0 ? ' (bonus inclus)' : '';
+    hintDefMeta.textContent = `${hintDef.len} let.${rec} · +${hintDef.points.toLocaleString('fr-FR')} pts${bonusNote}`;
   }
   if (hintDefPos) {
     hintDefPos.textContent = hintDef.pos || 'Français';
@@ -1158,7 +1175,8 @@ function createUndoSnapshot() {
     bestWordPts: state.bestWordPts,
     validatedWords: state.validatedWords.map(w => ({ ...w })),
     scoreGoalAnnounced: state.scoreGoalAnnounced,
-    rngState: state.rngState >>> 0
+    rngState: state.rngState >>> 0,
+    activeHintDef: state.activeHintDef ? { ...state.activeHintDef } : null
   };
 }
 
@@ -1186,6 +1204,9 @@ function restoreUndoSnapshot() {
   state.validatedWords = snap.validatedWords;
   state.scoreGoalAnnounced = snap.scoreGoalAnnounced;
   if (Number.isFinite(snap.rngState)) state.rngState = snap.rngState >>> 0;
+  state.activeHintDef = (snap.activeHintDef && typeof snap.activeHintDef.text === 'string' && Number.isFinite(snap.activeHintDef.len))
+    ? { ...snap.activeHintDef }
+    : null;
 
   state.undoSnapshot = null;
   state.isTracing = false;
@@ -1199,6 +1220,9 @@ function restoreUndoSnapshot() {
   renderWordsBar();
   updateLivePill();
   updateHUD();
+  if (state.activeHintDef) {
+    showHintDefCard(state.activeHintDef);
+  }
   sound.backtrack();
   renderer.spawnPopup('↩️ COUP ANNULÉ', 2.4, 2.5, '#e2e8f0', 1.05);
   markDirty();
@@ -1207,9 +1231,9 @@ function restoreUndoSnapshot() {
 
 // --- Validation d'un mot, explosions & forge de bonus ---
 function submitValidWord(word, path) {
+  state.undoSnapshot = createUndoSnapshot();
   clearHint();
   disarmAbandonButton();
-  state.undoSnapshot = createUndoSnapshot();
   state.tracePath = [];
   state.traceValid = false;
   state.movesLeft = Math.max(0, state.movesLeft - 1);
@@ -1235,11 +1259,6 @@ function submitValidWord(word, path) {
   const chainMult = getChainMultiplier(state.combo);
   const { points, tileMult } = scoreTrace(cells, state.feverActive, chainMult, isRecord ? 1.75 : 1);
   state.score += points;
-
-  if (points > state.bestWordPts) {
-    state.bestWordPts = points;
-    state.bestWord = word;
-  }
 
   // Gestion Fièvre Fluo (charge uniquement sur 4+ lettres, active ×1.5 pendant 2 coups)
   if (state.feverActive) {
@@ -1282,7 +1301,7 @@ function submitValidWord(word, path) {
     const key = queue.pop();
     const [r, c] = key.split(',').map(Number);
     const cell = state.grid[r][c];
-    if (!cell || triggeredPowers.has(key)) continue;
+    if (!cell || cell.stone || triggeredPowers.has(key)) continue;
 
     if (cell.locked) {
       bonusPoints += Math.round(200 * bonusScoreMult);
@@ -1390,6 +1409,20 @@ function submitValidWord(word, path) {
   stoneTargets.forEach(k => clearingSet.add(k));
 
   state.score += bonusPoints;
+  let timerBonusPreview = 0;
+  const perTimerPts = state.levelCfg?.timerBonusMove ? 600 : 1000;
+  for (const key of clearingSet) {
+    const [tr, tc] = key.split(',').map(Number);
+    const tCell = state.grid[tr]?.[tc];
+    if (tCell && !tCell.stone && (tCell.timer || 0) > 0) {
+      timerBonusPreview += perTimerPts;
+    }
+  }
+  const totalWordPoints = points + bonusPoints + timerBonusPreview;
+  if (totalWordPoints > state.bestWordPts) {
+    state.bestWordPts = totalWordPoints;
+    state.bestWord = word;
+  }
   addValidatedWord(word, points + bonusPoints, tileMult);
 
   // Forge d'un nouveau bonus sur la dernière case si mot de 5+ lettres
@@ -1413,7 +1446,7 @@ function submitValidWord(word, path) {
 
   const [midR, midC] = path[Math.floor(path.length / 2)];
   renderer.spawnPopup(
-    `${word} +${(points + bonusPoints).toLocaleString('fr-FR')}`,
+    `${formatWordWithAccents(word)} +${totalWordPoints.toLocaleString('fr-FR')}`,
     midR,
     midC,
     isRecord ? '#ffea00' : (tileMult > 1 ? '#ff2aff' : '#00ff88'),
@@ -1697,7 +1730,7 @@ function triggerLevelWin() {
     .join('');
   winScore.textContent = state.score.toLocaleString('fr-FR');
   winBonus.textContent = `+${moveBonus.toLocaleString('fr-FR')} (${savedMoves} coups)`;
-  winBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
+  winBestWord.textContent = state.bestWord ? `${formatWordWithAccents(state.bestWord)} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
   const wc = state.validatedWords.length;
   winWordCount.textContent = `${wc} mot${wc > 1 ? 's' : ''}`;
   if (winTotalScore) {
@@ -1722,7 +1755,7 @@ function triggerLevelFail() {
 
   const cfg = state.levelCfg;
   failScore.textContent = `${state.score.toLocaleString('fr-FR')} / ${cfg.targetScore.toLocaleString('fr-FR')}`;
-  failBestWord.textContent = state.bestWord ? `${state.bestWord} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
+  failBestWord.textContent = state.bestWord ? `${formatWordWithAccents(state.bestWord)} (+${state.bestWordPts.toLocaleString('fr-FR')})` : '—';
 
   const missing = [];
   if (state.score < cfg.targetScore) {
@@ -1811,9 +1844,13 @@ hintBtn.addEventListener('click', async () => {
     if (foundDef && chosenCand) {
       state.hintsLeft = Math.max(0, state.hintsLeft - 1);
       clearHint();
+      if (Number.isFinite(chosenCand.gridMaxLen) && chosenCand.gridMaxLen > state.gridMaxLen) {
+        state.gridMaxLen = chosenCand.gridMaxLen;
+      }
       state.activeHintDef = {
         len: chosenCand.word.length,
         points: chosenCand.points,
+        bonusPts: chosenCand.bonusPts || 0,
         pos: foundDef.pos,
         text: foundDef.text,
         isRecord: chosenCand.isRecord

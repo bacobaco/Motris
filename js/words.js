@@ -1,5 +1,6 @@
 import { DICT_RAW } from '../data/dictionnaire.js?v=13';
 import { COMMON_RAW } from '../data/mots_courants.js?v=42';
+import { ACCENTS_RAW } from '../data/accents.js?v=60';
 
 export const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'Y']);
 export const RARE_LETTERS = new Set(['K', 'W', 'X', 'Y', 'Z', 'Q', 'J', 'H']);
@@ -20,6 +21,24 @@ const CONSONANT_POOL = 'SSSSSSRRRRRRNNNNNNTTTTTTLLLLLDDDDCCCPPPPMMMMFFVVBBGGHHJQ
 export const WORD_SET = new Set(DICT_RAW.split(' '));
 export const COMMON_WORD_SET = new Set(COMMON_RAW.split(' '));
 let PREFIX_SET = null;
+let ACCENT_MAP = null;
+
+function ensureAccentMap() {
+  if (ACCENT_MAP) return ACCENT_MAP;
+  ACCENT_MAP = new Map();
+  for (const accented of ACCENTS_RAW.split(' ')) {
+    if (!accented) continue;
+    const key = accented.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    ACCENT_MAP.set(key, accented);
+  }
+  return ACCENT_MAP;
+}
+
+export function formatWordWithAccents(word) {
+  if (!word) return '';
+  const upper = word.toUpperCase();
+  return ensureAccentMap().get(upper) || upper;
+}
 
 function ensurePrefixSet() {
   if (PREFIX_SET) return PREFIX_SET;
@@ -171,7 +190,8 @@ export function findLongestWordInfo(grid, minLen = 3) {
   return { maxLen: bestWord.length, sampleWord: bestWord };
 }
 
-function estimateCascadeBonus(grid, path, opts) {
+export function estimateCascadeBonus(grid, path, opts = {}) {
+  if (!path || path.length === 0) return { bonusPoints: 0, timerPoints: 0 };
   const size = grid.length;
   const bonusScoreMult = opts.bonusScoreMult || 1;
   const timerPts = opts.timerBonusMove ? 600 : 1000;
@@ -181,6 +201,7 @@ function estimateCascadeBonus(grid, path, opts) {
   const [lastR, lastC] = path[path.length - 1];
   const prismTargetLetter = grid[lastR]?.[lastC]?.letter || '';
   let bonusPoints = 0;
+  let timerPoints = 0;
 
   while (queue.length > 0) {
     const key = queue.pop();
@@ -191,10 +212,11 @@ function estimateCascadeBonus(grid, path, opts) {
     const cell = grid[r]?.[c];
     if (!cell || cell.stone) continue;
 
-    if ((cell.timer || 0) > 0) bonusPoints += timerPts;
+    if ((cell.timer || 0) > 0) timerPoints += timerPts;
     if (cell.locked) bonusPoints += Math.round(200 * bonusScoreMult);
     if (cell.extraMove) bonusPoints += Math.round(250 * bonusScoreMult);
-    if (cell.extraHint || cell.extraShuffle) bonusPoints += Math.round(150 * bonusScoreMult);
+    if (cell.extraHint) bonusPoints += Math.round(150 * bonusScoreMult);
+    if (cell.extraShuffle) bonusPoints += Math.round(150 * bonusScoreMult);
     if (cell.flame) bonusPoints += Math.round(300 * bonusScoreMult);
 
     if (cell.power === 'bomb') {
@@ -237,7 +259,7 @@ function estimateCascadeBonus(grid, path, opts) {
       }
     }
   }
-  return bonusPoints;
+  return { bonusPoints, timerPoints };
 }
 
 // Trouve les mots valides rapportant le maximum de points sur la grille 6×6
@@ -328,8 +350,9 @@ export function findBestScoringWords(grid, options = {}) {
           : 0;
     const chainMult = getChainMultiplier(nextStep);
     const { points: tracePts } = scoreTrace(cells, opts.feverActive, chainMult, isRecord ? 1.75 : 1);
-    const bonusPts = estimateCascadeBonus(grid, wPath, opts);
-    const totalPts = tracePts + bonusPts;
+    const { bonusPoints, timerPoints } = estimateCascadeBonus(grid, wPath, opts);
+    const extraPts = bonusPoints + timerPoints;
+    const totalPts = tracePts + extraPts;
 
     const prev = bestByWord.get(word);
     if (!prev || totalPts > prev.points) {
@@ -337,6 +360,9 @@ export function findBestScoringWords(grid, options = {}) {
         word,
         path: wPath,
         points: totalPts,
+        tracePts,
+        bonusPts: extraPts,
+        gridMaxLen,
         isRecord,
         isCommon: COMMON_WORD_SET.has(word)
       });

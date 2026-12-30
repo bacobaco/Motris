@@ -1,4 +1,4 @@
-import { getLetterCategory, LETTER_POINTS } from './words.js?v=59';
+import { getLetterCategory, LETTER_POINTS } from './words.js?v=61';
 
 const PALETTES = {
   vowel: { top: '#ffea00', bot: '#ff9100', border: '#ffff8d', text: '#111827', glow: '#ffea00' },
